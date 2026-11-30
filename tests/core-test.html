@@ -195,6 +195,26 @@
   var R7 = FALKO.core.pipeline.generate(FALKO.data.presets[1].code);
   check('weekend: generate ได้', R7.ok, R7.sched && R7.sched.vehicles.length);
 
+  // LINEDEF VIA: เส้นทางที่ลากเองบนรางกลางที่ SVB (ไม่ถูกเปลี่ยนไปลูปนอก) + COLOR #hex ไม่ถูกตัดเป็นคอมเมนต์
+  var TPv = FALKO.core.topology, gv = TPv.build();
+  var midSvb = gv.plats.SVB_CITY_WB.mid, lkb = gv.plats.LKB_EB.mid;
+  var codeV = 'PLAN V\nFLEET 6\nLINEDEF R1 CITY LKB SVB COLOR #eda100 VIA ' + lkb + ' ' + midSvb + '\nLINEDEF R2 CITY LKB SVB\n' +
+    'TRIP A LINE R1\n DIR EB\n DEPART 06:00\nEND\nTRIP B LINE R2\n DIR EB\n DEPART 07:00\nEND\n';
+  var RV = FALKO.core.pipeline.generate(codeV);
+  check('LINEDEF VIA + COLOR #hex: parse ได้', RV.model.errors.length === 0 && RV.model.lineDefs.R1.color === '#eda100' && RV.model.lineDefs.R1.via.EB.length === 2, JSON.stringify(RV.model.lineDefs.R1));
+  check('VIA: EB ที่ SVB ใช้รางกลาง (SVB_CITY_WB, y=150000)', TPv.linePlatforms('R1', 'EB', RV.model)[1] === 'SVB_CITY_WB' && gv.plats.SVB_CITY_WB.y === 150000, TPv.linePlatforms('R1', 'EB', RV.model).join(','));
+  check('ไม่มี VIA: EB ที่ SVB ใช้ลูปนอก SVB_CITY_EB', TPv.linePlatforms('R2', 'EB', RV.model)[1] === 'SVB_CITY_EB');
+  var tA = RV.runs.find(function (r) { return r.trip === 'A'; }), tB = RV.runs.find(function (r) { return r.trip === 'B'; });
+  var dA = tA.stops[1].arr - tA.stops[0].dep, dB = tB.stops[1].arr - tB.stops[0].dep;
+  check('VIA: รางกลางเร็วกว่าลูปนอก (ไม่ต้องลดความเร็วผ่านประแจ)', dA < dB, dA.toFixed(1) + ' < ' + dB.toFixed(1));
+  var lineV = FALKO.core.codeGen.lineDefLine('R9', 'city', ['LKB', 'SVB'], '#123456', { EB: [1, 2], WB: null });
+  check('codeGen.lineDefLine', lineV === 'LINEDEF R9 CITY LKB SVB COLOR #123456 VIA 1 2', lineV);
+  check('คอมเมนต์ # ยังใช้ได้', FALKO.core.parser.tokenize('FLEET 6 # หกคัน').length === 2);
+
+  // Scenario ว่าง (ไม่มี TRIP) ไม่ใช่ error
+  var RE = FALKO.core.pipeline.generate('PLAN EMPTY\nFLEET 6\n');
+  check('แผนว่าง: ไม่มี error, empty = true', RE.errors.length === 0 && RE.empty === true, JSON.stringify(RE.errors));
+
   var failed = results.filter(function (r) { return !r.ok; }).length;
   document.title = failed ? 'FAIL ' + failed : 'ALL PASS';
   document.getElementById('dump').textContent =

@@ -32,6 +32,8 @@ FALKO.core.pipeline = (function () {
       var e = C.expand.run(R.model);
       R.runs = e.runs; R.errors = R.errors.concat(e.errors);
     });
+    // แผนว่าง (ยังไม่มี TRIP) ไม่ใช่ error: หยุดตรงนี้ ให้หน้าเว็ปแสดงแผนผังรางให้สร้าง Line/Trip เอง
+    if (!R.errors.length && !R.model.trips.length) { R.empty = true; return finish(R); }
     if (R.errors.length || !R.runs.length) { if (!R.runs || !R.runs.length) R.errors.push({ line: 0, msg: 'ไม่มีเที่ยวรถเลย ตรวจ SLOT' }); return finish(R); }
 
     step('scheduling', '2. Vehicle Scheduling', function () {

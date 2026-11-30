@@ -30,8 +30,9 @@ FALKO.ui.dialogs.files = (function () {
     });
   }
 
-  var BLANK = ['# Scenario ใหม่', 'PLAN NEW_SCENARIO', 'TRAINTYPE city_line_130', 'FLEET 6', 'DEPOT DP1 CAPACITY 100', 'RUNLEVEL 1', 'MINHEADWAY 2:00', 'MINTURN 1:00', '',
-    'TRIP F0 LINE CITY', '  SLOT 05:00 24:00 EVERY 15:00', '  DWELL ALL 30', '  DWELL PTH 180', '  DWELL SVB 180', 'END', ''].join('\n');
+  // Scenario ใหม่ = ไม่มี Trip เลย ผู้ใช้สร้างเอง (Timetable > Insert Line / Insert Trip หรือเขียน TRIP ... END)
+  var BLANK = ['# Scenario ใหม่ (ยังไม่มี Trip)', '# สร้างเส้นทาง: Timetable > Insert Line (คลิกบนราง) แล้วติ๊ก "สร้าง Trip ใหม่ด้วย"', '# หรือ Timetable > Insert Trip / เขียน TRIP ... END ต่อท้ายไฟล์นี้',
+    'PLAN NEW_SCENARIO', 'TRAINTYPE city_line_130', 'FLEET 6', 'DEPOT DP1 CAPACITY 100', 'RUNLEVEL 1', 'MINHEADWAY 2:00', 'MINTURN 1:00', ''].join('\n');
 
   function newScenario() { app.applyCode(BLANK, 'New Scenario'); app.setView('topofpl'); }
 

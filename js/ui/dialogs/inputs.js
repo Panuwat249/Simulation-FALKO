@@ -158,7 +158,14 @@ FALKO.ui.dialogs.inputs = (function () {
       row('Line', h('div', { text: FALKO.core.expand.lineDef(t.line, M).name + ' ทิศ ' + dir + ' (Trip ' + t.name + ', Set ' + L.set + ')' })),
       h('div', { class: 'table-wrap', style: 'max-height:46vh' }, [tbl])
     ]);
-    FALKO.ui.dialog.open({ title: "Input: Line '" + L.name + "' Stops / modify Times", body: body, buttons: [{ label: 'OK', primary: true, action: function () {
+    var plats = FALKO.core.topology.linePlatforms(t.line, dir, M).filter(Boolean);
+    var ld = FALKO.core.expand.lineDef(t.line, M);
+    body.appendChild(h('fieldset', {}, [h('legend', { text: 'เส้นทางบนราง (ชานชาลาที่ใช้)' }),
+      h('div', { class: 'mono', style: 'font-size:12px', text: plats.join(' > ') + (ld.via && ld.via[dir] ? '  (ลากเอง)' : '  (ตามชนิดสาย)') }),
+      h('p', { class: 'muted', style: 'font-size:12px;margin:6px 0 0', text: ld.custom ? 'แก้เส้นทาง = ลากจุดบนรางใหม่ บันทึกลง LINEDEF ' + t.line : 'สายมาตรฐาน: แก้เส้นทางแล้วระบบสร้าง LINEDEF ใหม่ (R#) ให้ Trip ' + t.name + ' ใช้แทน' })]));
+    var dlg = FALKO.ui.dialog.open({ title: "Input: Line '" + L.name + "' Stops / modify Times", body: body, buttons: [{ label: 'แก้เส้นทางบนราง', action: function () {
+      setTimeout(function () { FALKO.ui.views.topology.startInsert({ lineId: t.line, dir: dir, tripName: t.name }); }, 0);
+    } }, { label: 'OK', primary: true, action: function () {
       var changed = false;
       inputs.forEach(function (x) {
         var v = +x.el.value;

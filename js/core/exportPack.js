@@ -47,6 +47,7 @@ FALKO.core.exportPack = (function () {
   function isSvc(r) { return r.type === 'SERVICE'; }
   function platOf(c, run, s) {
     if (s.st === c.m.depot.code || s.depot) return 'DP1_' + run.dir;
+    if (run.type === 'SERVICE') return TP.stationPlatform(c.m, run.line, run.dir, s.st, s.pass);
     return TP.platformName(s.st, run.dir, s.pass ? 'main' : nodeType(c, run));
   }
   function stationFalko(plat) { return plat ? plat.replace(/_(EB|WB)$/, '') : ''; }
@@ -168,7 +169,7 @@ FALKO.core.exportPack = (function () {
     c.m.trips.forEach(function (t, i) {
       ['EB', 'WB'].forEach(function (dir, k) {
         if (t.dir !== 'BOTH' && t.dir !== dir) return;
-        var plats = TP.linePlatforms(t.line, dir, c.m).filter(Boolean), r = TP.routeThrough(plats); if (!r) return;
+        var plats = TP.linePlatforms(t.line, dir, c.m).filter(Boolean), r = TP.lineRoute(t.line, dir, c.m); if (!r || !plats.length) return;
         var a = plats[0].replace(/_(EB|WB)$/, ''), b = plats[plats.length - 1].replace(/_(EB|WB)$/, '');
         out.push('r L' + (2 * i + k) + '-' + a + '-' + b + ' 0 0 ' + colors[(2 * i + k) % colors.length] + ' 0');
         out.push(' ' + r.nodes.length);

@@ -71,6 +71,7 @@
 
   function resultMessage(label, focusStep) {
     var R = S.R;
+    if (R.empty) return 'แผนว่าง (ยังไม่มี Trip): Timetable > Insert Line เพื่อคลิกลากเส้นทางบนราง แล้วสร้าง Trip';
     if (!R.ok) return 'Error: ' + (R.errors[0] ? (R.errors[0].line ? 'บรรทัด ' + R.errors[0].line + ': ' : '') + R.errors[0].msg : 'สร้างตารางไม่สำเร็จ') + '  (List > Messages)';
     var s = R.ops.stats, conf = R.ops.conflicts.filter(function (c) { return c.severity === 'error'; }).length;
     var parts = {

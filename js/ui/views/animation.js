@@ -57,8 +57,10 @@ FALKO.ui.views.animation = (function () {
   function setTime(t) { a.t = Math.max(+slider.min, Math.min(+slider.max, t)); slider.value = a.t; draw(); }
 
   /* ชานชาลาของจุดจอด (สถานีหรือ depot) ตามทิศและชนิดราง */
-  function platOf(code, dir, nodeType) {
+  /* lineId (ถ้ามี) = ใช้ชานชาลาจากเส้นทางที่ลากเอง (LINEDEF VIA) */
+  function platOf(code, dir, nodeType, lineId) {
     if (code === 'DP1') return 'DP1_' + dir;
+    if (lineId) return TP.stationPlatform(R.model, lineId, dir, code, nodeType === 'main');
     return TP.platformName(code, dir, nodeType);
   }
   function stopsFor(run) { return st && st.simulated && R.sim && R.sim.actual[run.trainId] ? R.sim.actual[run.trainId].stops : run.stops; }
@@ -67,12 +69,12 @@ FALKO.ui.views.animation = (function () {
   function locate(run, t) {
     var stops = stopsFor(run);
     if (t < stops[0].dep || t > stops[stops.length - 1].arr) return null;
-    var nt = run.type === 'SERVICE' ? FALKO.core.expand.lineDef(run.line, R.model).nodeType : 'city';
+    var svc = run.type === 'SERVICE', nt = svc ? FALKO.core.expand.lineDef(run.line, R.model).nodeType : 'city', ln = svc ? run.line : null;
     for (var i = 0; i < stops.length; i++) {
       var s = stops[i], n = stops[i + 1];
-      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return atPlatform(platOf(s.st, run.dir, nt), run.dir, s.st);
+      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return atPlatform(platOf(s.st, run.dir, nt, ln), run.dir, s.st);
       if (n && s.dep != null && t >= s.dep && t <= n.arr) {
-        var pa = platOf(s.st, run.dir, s.pass ? 'main' : nt), pb = platOf(n.st, run.dir, n.pass ? 'main' : nt);
+        var pa = platOf(s.st, run.dir, s.pass ? 'main' : nt, ln), pb = platOf(n.st, run.dir, n.pass ? 'main' : nt, ln);
         var leg = pa && pb ? TP.routeThrough([pa, pb]) : null;
         var f = (t - s.dep) / Math.max(1, n.arr - s.dep);
         if (!leg) return atPlatform(pa || pb, run.dir, s.st);

@@ -37,11 +37,12 @@ FALKO.ui.views.topology = (function () {
   }
 
   /* เส้นทางบนรางจริงของ Line (ผ่านชานชาลาของทุกสถานีในช่วงนั้น) */
+  /* ถ้า LINEDEF มี VIA/VIAWB (ลากเอง) ใช้เส้นที่ลากตรง ๆ ไม่งั้นผ่านชานชาลาตามชนิดสาย */
   function routeOf(model, lineId, dir) {
     var path = FALKO.core.expand.path(lineId, dir, model);
     var plats = TP.linePlatforms(lineId, dir, model);
-    var r = TP.routeThrough(plats.filter(Boolean));
-    return r ? { nodes: r.nodes, stops: plats.filter(function (p, i) { return p && !path[i].pass; }) } : null;
+    var r = TP.lineRoute(lineId, dir, model);
+    return r ? { nodes: r.nodes, drawn: r.drawn, stops: plats.filter(function (p, i) { return p && !path[i].pass; }) } : null;
   }
 
   function mount(el, appApi) {
@@ -183,21 +184,43 @@ FALKO.ui.views.topology = (function () {
     symSvg.setAttribute('viewBox', '0 0 1000 ' + (bottom + 34));
   }
 
-  /* ================= Timetable > Insert Line ================= */
-  function startInsert() {
+  /* ================= Timetable > Insert Line / แก้เส้นทางบนราง =================
+   * startInsert()                                  = ลากเส้นทางใหม่
+   * startInsert({ lineId, dir, tripName })        = แก้เส้นทางของ Line เดิม (โหลดจุดเดิมมาให้แก้)
+   *   คลิกบนราง = เพิ่มจุดต่อท้าย, Shift+คลิก = แทรกจุดในตำแหน่งที่เหมาะที่สุด,
+   *   คลิกที่จุดเดิม = ลบจุดนั้น, Undo = ลบจุดล่าสุด, Clear = เริ่มใหม่ */
+  function startInsert(opts) {
     if (!lastR || !lastR.model) return;
+    if (ins) cancelInsert();
     app.setView('topofpl');
-    ins = { view: 'topofpl', pts: [], segs: [], hover: null, preview: null };
+    ins = { view: 'topofpl', pts: [], segs: [], hover: null, preview: null, edit: opts && opts.lineId ? opts : null };
+    if (ins.edit && !rebuild(TP.defaultWaypoints(ins.edit.lineId, ins.edit.dir, lastR.model))) { ins.pts = []; ins.segs = []; }
     app.select(null);
     var b = banners.topofpl; b.hidden = false; b.innerHTML = '';
     b.appendChild(D.icon('info'));
-    b.appendChild(h('span', { class: 'grow', text: 'Insert Line: คลิกซ้ายบนรางทีละจุด (สถานีต้นทาง -> จุดผ่าน -> ปลายทาง) ระบบลากเส้นทางตามรางและประแจให้  |  คลิกจุดล่าสุดซ้ำ = ย้อน  |  คลิกขวา หรือ Finish = จบ  |  Esc = ยกเลิก' }));
+    b.appendChild(h('span', { class: 'grow', text: (ins.edit ? 'แก้เส้นทาง ' + ins.edit.lineId + ' ทิศ ' + ins.edit.dir + ': ' : 'Insert Line: ') +
+      'คลิกบนราง = เพิ่มจุดต่อท้าย  |  Shift+คลิก = แทรกจุดกลางเส้น (ใช้เปลี่ยนราง)  |  คลิกที่จุดเดิม = ลบจุด  |  คลิกขวา หรือ Finish = จบ  |  Esc = ยกเลิก' }));
+    b.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: undoPoint }, ['Undo']));
+    b.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { ins.pts = []; ins.segs = []; ins.preview = null; drawIns(); app.status('เริ่มลากใหม่: คลิกจุดแรกบนราง'); } }, ['Clear']));
     b.appendChild(h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: finishInsert }, ['Finish']));
     b.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: cancelInsert }, ['Cancel']));
     scenes.topofpl.svg.classList.add('inserting');
-    app.status('Insert Line: คลิกจุดแรกบนราง');
+    app.status(ins.edit ? 'แก้เส้นทาง: ' + ins.pts.length + ' จุด  (คลิกที่จุดเพื่อลบ, Shift+คลิกบนรางเพื่อแทรก)' : 'Insert Line: คลิกจุดแรกบนราง');
     drawIns();
   }
+  /* คำนวณเส้นทางใหม่ทั้งหมดจากรายการจุด ; false = ต่อเส้นทางไม่ได้ (ไม่เปลี่ยนของเดิม) */
+  function rebuild(pts) {
+    var segs = [], le = null;
+    for (var i = 1; i < pts.length; i++) {
+      var p = TP.shortest(pts[i - 1], pts[i], { startEdge: le }) || TP.shortest(pts[i - 1], pts[i]);
+      if (!p) return false;
+      segs.push(p); le = p.lastEdge;
+    }
+    ins.pts = pts; ins.segs = segs; ins.preview = null;
+    return true;
+  }
+  function segLen() { return ins.segs.reduce(function (a, s0) { return a + s0.len; }, 0); }
+  function undoPoint() { if (!ins || !ins.pts.length) return; ins.pts.pop(); ins.segs.pop(); ins.preview = null; drawIns(); app.status('ย้อนจุดล่าสุด (' + ins.pts.length + ' จุด)'); }
   function cancelInsert() {
     if (!ins) return;
     ins = null; banners.topofpl.hidden = true; scenes.topofpl.svg.classList.remove('inserting');
@@ -212,18 +235,38 @@ FALKO.ui.views.topology = (function () {
   }
   function lastEdge() { return ins.segs.length ? ins.segs[ins.segs.length - 1].lastEdge : null; }
   function insClick(id, ev) {
+    // คลิกโดนจุดเดิม (ภายใน 10px) = ลบจุดนั้น แล้วต่อเส้นทางใหม่ (คลิกจุดล่าสุดซ้ำ = ย้อน เหมือน FALKO)
+    var sc = scenes[id], cp = sc.clientToSvg(ev), hit = -1, hd = 10 * sc.u;
+    ins.pts.forEach(function (pn, i) { var q = sc.P(pn), d = Math.hypot(q[0] - cp[0], q[1] - cp[1]); if (d <= hd) { hd = d; hit = i; } });
+    if (hit >= 0) {
+      var np = ins.pts.slice(); np.splice(hit, 1);
+      if (!rebuild(np)) { app.status('ลบจุดที่ ' + (hit + 1) + ' แล้วต่อเส้นทางตามรางไม่ได้'); return; }
+      drawIns(); app.status('ลบจุดที่ ' + (hit + 1) + ' (เหลือ ' + ins.pts.length + ' จุด)'); return;
+    }
     var n = snap(id, ev);
     if (n == null) { app.status('Insert Line: คลิกให้ใกล้รางมากขึ้น'); return; }
-    if (ins.pts.length && n === ins.pts[ins.pts.length - 1]) {      // คลิกจุดล่าสุดซ้ำ = ย้อน (เหมือน FALKO)
-      ins.pts.pop(); ins.segs.pop(); drawIns(); app.status('Insert Line: ย้อนจุดล่าสุด'); return;
+    if (ev.shiftKey && ins.pts.length >= 2) {        // แทรกจุด: เลือกตำแหน่งที่ทำให้เส้นทางรวมสั้นที่สุด
+      var old = { pts: ins.pts, segs: ins.segs }, best = null;
+      for (var k = 1; k < old.pts.length; k++) {
+        var cand = old.pts.slice(0, k).concat([n], old.pts.slice(k));
+        if (rebuild(cand)) { var L0 = segLen(); if (!best || L0 < best.len) best = { pts: cand, len: L0 }; }
+      }
+      ins.pts = old.pts; ins.segs = old.segs;
+      if (!best) { app.status('แทรกจุดนี้แล้วต่อเส้นทางตามรางไม่ได้'); return; }
+      rebuild(best.pts); drawIns(); app.status('แทรกจุดแล้ว (' + ins.pts.length + ' จุด)'); return;
     }
     if (!ins.pts.length) { ins.pts.push(n); drawIns(); app.status('Insert Line: เลือกจุดถัดไป'); return; }
     var from = ins.pts[ins.pts.length - 1];
     var p = TP.shortest(from, n, { startEdge: lastEdge() }) || TP.shortest(from, n);
     if (!p) { app.status('Insert Line: ไปถึงจุดนี้ตามรางไม่ได้'); return; }
     ins.pts.push(n); ins.segs.push(p); ins.preview = null; drawIns();
-    var plats = TP.platformsOnPath(allEdges());
-    app.status('Insert Line: ผ่าน ' + stationsOf(plats).map(function (x) { return x.code; }).join(' > ') + '  (คลิกขวา = จบ)');
+    app.status('Insert Line: ผ่าน ' + drawnStations().map(function (x) { return x.code; }).join(' > ') + '  (คลิกขวา = จบ)');
+  }
+  /* สถานีที่เส้นที่ลากอยู่ผ่าน (ไม่รวม depot) พร้อมชานชาลาจริง */
+  function drawnStations() {
+    if (ins.pts.length < 2) return [];
+    return (TP.viaStations(ins.pts) || []).filter(function (x) { return x.code !== 'DP1' && FALKO.data.stationByCode(x.code); })
+      .map(function (x) { return { code: x.code, plat: x.plat, express: /EXPRESS/.test(x.plat) }; });
   }
   var hoverRaf = null;
   function insHover(id, ev) {
@@ -246,27 +289,55 @@ FALKO.ui.views.topology = (function () {
     ins.pts.forEach(function (n, i) { var p = sc.P(n); s('circle', { cx: p[0], cy: p[1], r: 6 * u, fill: acc, stroke: '#fff', 'stroke-width': 2 * u }, L); s('text', { x: p[0], y: p[1] - 10 * u, 'text-anchor': 'middle', 'font-size': 11 * u, 'font-weight': 700, fill: acc }, L, String(i + 1)); });
     if (ins.hover != null) { var q = sc.P(ins.hover); s('circle', { cx: q[0], cy: q[1], r: 8 * u, fill: 'none', stroke: acc, 'stroke-width': 2 * u }, L); }
   }
-  /* ชานชาลาบนเส้นทาง -> สถานี (ตัด depot, ไม่ซ้ำ) */
-  function stationsOf(plats) {
-    var out = [];
-    plats.forEach(function (pn) { var c = TP.stationOfPlatform(pn); if (!c || c === 'DP1' || !FALKO.data.stationByCode(c)) return; if (!out.length || out[out.length - 1].code !== c) out.push({ code: c, plat: pn, express: /EXPRESS/.test(pn), dir: /_WB$/.test(pn) ? 'WB' : 'EB' }); });
-    return out;
-  }
   function finishInsert() {
     if (!ins) return;
-    var plats = TP.platformsOnPath(allEdges()), sts = stationsOf(plats);
-    if (sts.length < 2) { FALKO.ui.dialog.message('warning', 'Insert Line', 'เส้นทางต้องผ่านชานชาลาอย่างน้อย 2 สถานี (ตอนนี้ผ่าน ' + sts.length + ') คลิกต่อบนรางให้ถึงสถานีปลายทาง'); return; }
+    var sts = drawnStations();
+    if (sts.length < 2) { FALKO.ui.dialog.message('warning', ins.edit ? 'แก้เส้นทาง' : 'Insert Line', 'เส้นทางต้องผ่านชานชาลาอย่างน้อย 2 สถานี (ตอนนี้ผ่าน ' + sts.length + ') คลิกต่อบนรางให้ถึงสถานีปลายทาง'); return; }
     var idx = sts.map(function (x) { return FALKO.data.stationIndex(x.code); });
     var dir = idx[idx.length - 1] > idx[0] ? 'EB' : 'WB';
     // ที่ HUM รางหลักคือชานชาลา HUM_EXPRESS (รถทุกขบวนที่ไม่เข้าลูป city ผ่านตรงนี้) จึงดูเฉพาะ MAS / SVB
     var express = sts.some(function (x) { return x.express && x.code !== 'HUM'; });
     var stations = sts.slice();
     if (dir === 'WB') stations.reverse();
+    var pts = ins.pts.slice(), edit = ins.edit;
+    if (edit && dir !== edit.dir) { FALKO.ui.dialog.message('warning', 'แก้เส้นทาง', 'กำลังแก้ทิศ ' + edit.dir + ' แต่เส้นที่ลากวิ่งทิศ ' + dir + ' ให้ลากจากต้นทางไปปลายทางของทิศ ' + edit.dir); return; }
     cancelInsert();
-    insertLineDialog(stations, dir, express);
+    if (edit) saveEdit(edit, stations, dir, pts);
+    else insertLineDialog(stations, dir, express, pts);
   }
 
-  function insertLineDialog(stations, dir, express) {
+  /* บันทึกเส้นทางที่แก้ : LINEDEF เดิม -> อัปเดต VIA ทิศนั้น ; สายมาตรฐาน (CITY ฯลฯ) -> สร้าง LINEDEF ใหม่ให้ Trip นั้น */
+  function saveEdit(edit, stations, dir, pts) {
+    var M = lastR.model, E = FALKO.core.codeEdit, G = FALKO.core.codeGen;
+    var def = FALKO.core.expand.lineDef(edit.lineId, M), codes = stations.map(function (x) { return x.code; });
+    var oldStops = def.stops, stops = codes.filter(function (c, i) { return i === 0 || i === codes.length - 1 || oldStops.indexOf(c) >= 0; });
+    var via = { EB: def.via ? def.via.EB : null, WB: def.via ? def.via.WB : null }, other = dir === 'EB' ? 'WB' : 'EB', note = '';
+    via[dir] = pts;
+    // อีกทิศที่ลากไว้แต่ต้น/ปลายทางไม่ตรงกับช่วงใหม่ -> ทิ้ง (กลับไปใช้ชานชาลาตามชนิดสาย)
+    if (via[other]) {
+      var os = (TP.viaStations(via[other]) || []).filter(function (x) { return x.code !== 'DP1'; }).map(function (x) { return x.code; });
+      if (dir === 'EB') os.reverse(); else os = os.slice();
+      var rng = dir === 'EB' ? [codes[0], codes[codes.length - 1]] : [codes[0], codes[codes.length - 1]];
+      var oRng = other === 'EB' ? [os[0], os[os.length - 1]] : [os[os.length - 1], os[0]];
+      if (os.length < 2 || oRng[0] !== rng[0] || oRng[1] !== rng[1]) { via[other] = null; note = ' (ทิศ ' + other + ' กลับไปใช้ชานชาลาตามชนิดสายเพราะช่วงสถานีเปลี่ยน)'; }
+    }
+    var code = app.getCode(), nm = edit.lineId;
+    if (def.custom) {
+      code = E.upsertLineDef(code, nm, G.lineDefLine(nm, def.nodeType, stops, def.color, via));
+    } else {
+      var k = 1; while (M.lineDefs['R' + k] || FALKO.data.lines['R' + k]) k++;
+      nm = 'R' + k;
+      var color = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'].map(D.cssVar)[(k + 2) % 8];
+      code = E.upsertLineDef(code, nm, G.lineDefLine(nm, def.nodeType, stops, color, via));
+      var t = M.trips.find(function (x) { return x.name === edit.tripName; });
+      if (t) { var nt = JSON.parse(JSON.stringify(t)); nt.line = nm; code = E.replaceTrip(code, t.name, G.tripBlock(nt)); }
+    }
+    app.applyCode(code, 'แก้เส้นทาง ' + nm + ' ' + dir);
+    app.status('บันทึกเส้นทาง ' + nm + ' ทิศ ' + dir + ': ' + stations.map(function (x) { return x.code + ' (' + x.plat + ')'; }).join(' > ') + note);
+    app.select(edit.tripName && !def.custom ? { kind: 'trip', id: edit.tripName } : { kind: 'linedef', id: nm });
+  }
+
+  function insertLineDialog(stations, dir, express, pts) {
     var M = lastR.model, k = 1;
     while (M.lineDefs[('R' + k)] || FALKO.data.lines['R' + k]) k++;
     var nameI = h('input', { class: 'input', value: 'R' + k, 'aria-label': 'Name' });
@@ -306,7 +377,8 @@ FALKO.ui.views.topology = (function () {
       if (!/^[A-Z]/.test(nm)) { err.appendChild(D.msgItem('error', 'ชื่อต้องขึ้นต้นด้วยตัวอักษรอังกฤษ')); return false; }
       if (FALKO.data.lines[nm] || (M.lineDefs[nm])) { err.appendChild(D.msgItem('error', 'ชื่อ ' + nm + ' ถูกใช้แล้ว')); return false; }
       var stops = checks.filter(function (x) { return x.c.checked; }).map(function (x) { return x.st.code; });
-      var code = FALKO.core.codeEdit.upsertLineDef(app.getCode(), nm, 'LINEDEF ' + nm + ' ' + typ + ' ' + stops.join(' ') + ' COLOR ' + color);
+      var via = { EB: null, WB: null }; via[dir] = pts;   // เก็บจุดที่ลาก -> วิ่งบนรางที่ลากจริง (เช่น รางกลางที่ SVB)
+      var code = FALKO.core.codeEdit.upsertLineDef(app.getCode(), nm, FALKO.core.codeGen.lineDefLine(nm, typ, stops, color, via));
       if (mkTrip.checked) {
         var p = FALKO.core.codeGen.parseFalkoSlot(slotI.value);
         if (!p.slot && !p.departs) { err.appendChild(D.msgItem('error', 'Slot: ' + (p.error || 'ว่าง'))); return false; }
@@ -321,19 +393,27 @@ FALKO.ui.views.topology = (function () {
     } }, { label: 'Cancel' }] });
   }
 
-  /* LINEDEF ที่ยังไม่มี Trip: แก้สถานีจอด / ลบ */
+  /* LINEDEF: แก้สถานีจอด / แก้เส้นทางบนราง / ลบ */
   function editLineDef(name) {
     var M = lastR.model, def = M.lineDefs[name]; if (!def) return;
     var all = FALKO.core.expand.path(name, 'EB', M).map(function (p) { return p.st; });
     var checks = all.map(function (code, i) { var c = h('input', { type: 'checkbox' }); c.checked = def.stops.indexOf(code) >= 0; if (i === 0 || i === all.length - 1) c.disabled = true; return { code: code, c: c }; });
-    FALKO.ui.dialog.open({ title: "Input: Line '" + name + "'", width: '640px', body: h('div', { style: 'display:grid;gap:10px' }, [
+    var used = M.trips.some(function (t) { return t.line === name; });
+    function platsTxt(dir) { return TP.linePlatforms(name, dir, M).filter(Boolean).join(' > ') + (def.via && def.via[dir] ? '  (ลากเอง)' : '  (ตามชนิดสาย)'); }
+    var dlg = FALKO.ui.dialog.open({ title: "Input: Line '" + name + "'", width: '700px', body: h('div', { style: 'display:grid;gap:10px' }, [
       h('div', { text: def.name + ' ราง ' + def.nodeType }),
       h('div', { style: 'display:grid;gap:6px' }, checks.map(function (x) { return h('label', { class: 'check' }, [x.c, x.code + ' ' + FALKO.data.stationByCode(x.code).nameTh]); })),
-      h('p', { class: 'muted', style: 'font-size:12px;margin:0', text: 'Line นี้ยังไม่มี Trip: Timetable > Insert Trip แล้วเลือก Line/Set = ' + name })
+      h('fieldset', {}, [h('legend', { text: 'เส้นทางบนราง (ชานชาลาที่ใช้)' }),
+        h('div', { class: 'mono', style: 'font-size:12px', text: 'EB: ' + platsTxt('EB') }),
+        h('div', { class: 'mono', style: 'font-size:12px', text: 'WB: ' + platsTxt('WB') }),
+        h('div', { style: 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap' }, ['EB', 'WB'].map(function (dir) {
+          return h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { dlg.close(); startInsert({ lineId: name, dir: dir }); } }, ['แก้เส้นทางบนราง ' + dir]);
+        }))]),
+      used ? null : h('p', { class: 'muted', style: 'font-size:12px;margin:0', text: 'Line นี้ยังไม่มี Trip: Timetable > Insert Trip แล้วเลือก Line/Set = ' + name })
     ]), buttons: [
       { label: 'OK', primary: true, action: function () {
         var stops = checks.filter(function (x) { return x.c.checked; }).map(function (x) { return x.code; });
-        app.applyCode(FALKO.core.codeEdit.upsertLineDef(app.getCode(), name, 'LINEDEF ' + name + ' ' + def.nodeType.toUpperCase() + ' ' + stops.join(' ') + (def.color ? ' COLOR ' + def.color : '')), 'แก้ Line ' + name);
+        app.applyCode(FALKO.core.codeEdit.upsertLineDef(app.getCode(), name, FALKO.core.codeGen.lineDefLine(name, def.nodeType, stops, def.color, def.via)), 'แก้ Line ' + name);
       } },
       { label: 'Remove Object', action: function () {
         var txt = app.getCode().split(/\r?\n/).filter(function (l) { var tk = FALKO.core.parser.tokenize(l); return !(tk[0] && tk[0].toUpperCase() === 'LINEDEF' && String(tk[1]).toUpperCase() === name); }).join('\n');

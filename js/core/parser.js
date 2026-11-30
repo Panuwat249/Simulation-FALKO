@@ -47,8 +47,11 @@ FALKO.core.parser = (function () {
 
   /* แยก token และตัดคอมเมนต์ ; รองรับ "07:00-09:00" ให้เป็น 2 token */
   function tokenize(line) {
-    var hash = line.indexOf('#');
-    if (hash >= 0) line = line.slice(0, hash);
+    // '#' = คอมเมนต์ ยกเว้นรหัสสี #rgb / #rrggbb (เช่น LINEDEF ... COLOR #1f6feb)
+    for (var hp = line.indexOf('#'); hp >= 0; hp = line.indexOf('#', hp + 1)) {
+      if (/COLOR\s+$/i.test(line.slice(0, hp)) && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?(?:\s|$)/i.test(line.slice(hp))) continue;
+      line = line.slice(0, hp); break;
+    }
     line = line.trim();
     if (!line) return [];
     var raw = line.split(/\s+/), out = [];
@@ -217,9 +220,22 @@ FALKO.core.parser = (function () {
           if (!/^[A-Z][A-Z0-9_]*$/.test(nm)) { err(n, 'LINEDEF ต้องมีชื่อ (ตัวอักษรอังกฤษ/ตัวเลข/_) เช่น LINEDEF R1 CITY PTH RPR MAS'); return; }
           if (FALKO.data.lines[nm]) { err(n, 'ชื่อ ' + nm + ' ซ้ำกับสายมาตรฐาน'); return; }
           if (typ !== 'CITY' && typ !== 'EXPRESS') { err(n, 'LINEDEF ชนิดต้องเป็น CITY หรือ EXPRESS'); return; }
-          var rest = tk.slice(3), color = null;
-          var ci = rest.map(function (x) { return x.toUpperCase(); }).indexOf('COLOR');
-          if (ci >= 0) { color = rest[ci + 1]; rest = rest.slice(0, ci); }
+          // ส่วนท้ายที่ไม่บังคับ: COLOR #hex , VIA <node...> (จุดที่ลากบนราง ทิศ EB) , VIAWB <node...> (ทิศ WB)
+          var rest = tk.slice(3), color = null, via = { EB: null, WB: null }, badVia = false;
+          var up = rest.map(function (x) { return x.toUpperCase(); }), cut = rest.length;
+          ['COLOR', 'VIA', 'VIAWB'].forEach(function (kw) { var p = up.indexOf(kw); if (p >= 0 && p < cut) cut = p; });
+          for (var q0 = cut; q0 < rest.length; q0++) {
+            var kw = up[q0];
+            if (kw === 'COLOR') { color = rest[q0 + 1]; q0++; continue; }
+            if (kw === 'VIA' || kw === 'VIAWB') {
+              var lst = [];
+              while (q0 + 1 < rest.length && /^\d+$/.test(rest[q0 + 1])) { lst.push(+rest[q0 + 1]); q0++; }
+              if (lst.length < 2) badVia = true;
+              via[kw === 'VIA' ? 'EB' : 'WB'] = lst;
+            }
+          }
+          if (badVia) { err(n, 'LINEDEF VIA ต้องมีหมายเลข node อย่างน้อย 2 จุด'); return; }
+          rest = rest.slice(0, cut);
           var stops = [], okSt = true;
           rest.forEach(function (c) { var s = station(n, c); if (!s || s === 'ALL') okSt = false; else stops.push(s); });
           if (!okSt) return;
@@ -227,7 +243,7 @@ FALKO.core.parser = (function () {
           var idx = stops.map(FALKO.data.stationIndex);
           if (idx[0] > idx[idx.length - 1]) { stops.reverse(); idx.reverse(); }   // เก็บตามลำดับ EB เสมอ
           for (var q = 1; q < idx.length; q++) if (idx[q] <= idx[q - 1]) { err(n, 'LINEDEF สถานีต้องเรียงตามลำดับเส้นทาง (PTH -> SVB หรือกลับกัน) และไม่ซ้ำ'); return; }
-          M.lineDefs[nm] = { name: 'Line ' + nm + ' (' + stops[0] + '-' + stops[stops.length - 1] + ')', stops: stops, nodeType: typ === 'EXPRESS' ? 'express' : 'city', color: color, custom: true, srcLine: n };
+          M.lineDefs[nm] = { name: 'Line ' + nm + ' (' + stops[0] + '-' + stops[stops.length - 1] + ')', stops: stops, nodeType: typ === 'EXPRESS' ? 'express' : 'city', color: color, custom: true, via: via, srcLine: n };
           return;
         }
         case 'TSR': {
@@ -285,7 +301,8 @@ FALKO.core.parser = (function () {
     });
 
     if (trip) { err(trip.srcLine, 'TRIP ' + trip.name + ' ไม่มี END ปิดท้าย'); M.trips.push(trip); }
-    if (!M.trips.length && !M.errors.length) M.errors.push({ line: 0, msg: 'ยังไม่มี TRIP เลย อย่างน้อยต้องมี 1 บล็อก TRIP ... END' });
+    // แผนว่าง (Scenario ใหม่) ใช้ได้: แจ้งเตือนเฉย ๆ ให้ผู้ใช้สร้าง Trip เอง
+    if (!M.trips.length && !M.errors.length) M.warnings.push({ line: 0, msg: 'ยังไม่มี TRIP: สร้างด้วย Timetable > Insert Line / Insert Trip หรือเขียน TRIP ... END' });
 
     if (!FALKO.data.trainTypes[M.trainType] && !M.trainTypeDefs[M.trainType]) {
       M.errors.push({ line: M.trainTypeSrc || 0, msg: 'ไม่รู้จักชนิดรถ "' + M.trainType + '" (มี ' + Object.keys(FALKO.data.trainTypes).concat(Object.keys(M.trainTypeDefs)).join(', ') + ')' });

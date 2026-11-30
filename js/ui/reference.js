@@ -20,7 +20,7 @@ FALKO.ui.reference = (function () {
       ['PASSBONUS t', 'เวลาที่ประหยัดได้เมื่อวิ่งผ่านสถานี (สาย Express)', 'PASSBONUS 20'],
       ['RECOVERY t', 'ตอนจำลอง: รถล่าช้าลดเวลาจอดได้สถานีละเท่านี้', 'RECOVERY 0:10'],
       ['TRAINTYPEDEF ชื่อ VMAX km/h [CARS n] [LENGTH m] [CAPACITY n] [TURN s] [ACCEL m/s²] [DECEL m/s²] [RUNFACTOR x]', 'ชนิดรถที่สร้างเอง (Train Type > Insert Train Type) แล้วใช้ด้วย TRAINTYPE ชื่อ', 'TRAINTYPEDEF city_fast VMAX 160 ACCEL 1.4'],
-      ['LINEDEF ชื่อ CITY|EXPRESS สถานี1 สถานี2 ... [COLOR #hex]', 'Line ที่ลากเองบนราง (Timetable > Insert Line) ใช้ใน TRIP ... LINE ชื่อ ; สถานีที่ไม่ได้ระบุในช่วงนั้น = วิ่งผ่าน', 'LINEDEF R1 CITY MAS RKH HUM'],
+      ['LINEDEF ชื่อ CITY|EXPRESS สถานี1 สถานี2 ... [COLOR #hex] [VIA node..] [VIAWB node..]', 'Line ที่ลากเองบนราง (Timetable > Insert Line) ใช้ใน TRIP ... LINE ชื่อ ; สถานีที่ไม่ได้ระบุในช่วงนั้น = วิ่งผ่าน ; VIA/VIAWB = จุดที่คลิกบนราง (ทิศ EB/WB) ให้วิ่งบนรางนั้นจริง แก้ได้ที่ ดับเบิลคลิกเส้นทาง > แก้เส้นทางบนราง', 'LINEDEF R1 CITY MAS RKH HUM'],
       ['TSR จาก ถึง km/h [EB|WB|BOTH] [NOTE ข้อความ]', 'Temporary Speed Restriction ตาม chainage (24+900 หรือ 24.9 กม.) มีผลกับเวลาวิ่งตาม Speed Profile และแสดงกรอบแดงบนราง (Simulation > Speed Restrictions)', 'TSR 24+900 25+500 60 EB NOTE Train swaying area'],
       ['PULLINOUT ALL|NONE', 'สร้างเที่ยว Pull-Out/Pull-In เข้าออก depot หรือไม่ (Settings > Construction)', 'PULLINOUT ALL'],
       ['DELAY ทิศ เวลา สถานี t', 'จำลองเหตุขัดข้อง: ขบวนแรกที่ออกหลังเวลานั้นค้างที่สถานี', 'DELAY EB 07:30 RKH 4:00'],

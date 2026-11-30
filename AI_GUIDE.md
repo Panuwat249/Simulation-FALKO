@@ -54,7 +54,13 @@ frequency.html : js/pages/frequency.js
 - `js/core/topology.js` (ไม่แตะ DOM): `shortest(from,to)` Dijkstra บน state (node, ขอบที่มา) ห้ามถอยกลับและห้ามเลี้ยวขาประแจ->ขาประแจ,
   `platformsOnPath`, `routeThrough([ชานชาลา...])`, `linePlatforms(lineId, dir, model)` (สถานีที่วิ่งผ่านใช้รางหลัก y=150000 EB / 200000 WB), `pointAlong`
 - `js/ui/topoDraw.js` วาดราง/ประแจ/สัญญาณ/ชานชาลาลง SVG + ซูม/เลื่อน ; ขนาดเส้นหาร `scene.k` เพื่อให้คงที่บนจอเมื่อซูม (`onZoom` ให้ view วาดชั้นของตัวเองใหม่)
-- `views/topology.js` วาดเส้นทางของ Line ตามรางจริง (คลิก = เลือก, ดับเบิลคลิก = Input: Line) และโหมด Insert Line -> คำสั่ง `LINEDEF`
+- `views/topology.js` วาดเส้นทางของ Line ตามรางจริง (คลิก = เลือก, ดับเบิลคลิก = Input: Line) และโหมด Insert Line -> คำสั่ง `LINEDEF ... VIA <node...>`
+  - โหมดแก้เส้นทาง `startInsert({ lineId, dir, tripName })`: โหลดจุดเดิม, คลิกที่จุด = ลบ, Shift+คลิก = แทรก, Finish -> `saveEdit`
+    (LINEDEF เดิม = อัปเดต VIA ทิศนั้น ; สายมาตรฐาน = สร้าง LINEDEF R# ใหม่แล้วเปลี่ยน LINE ของ Trip นั้น)
+  - ชานชาลาของ Line ที่ลากเอง: `core/topology.js` `stationPlatform / linePlatforms / lineRoute / viaStations` (ใช้ทั้ง animation, exportPack)
+    และ `expand.pairFactor(..., lineId)` -> `topology.sidingKey` เลือก siding ใน Speed Profile จากตำแหน่ง y ของชานชาลาจริง
+- แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
+- parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)
 - Line ของแผน: `FALKO.core.expand.lineDef(id, model)` / `allLines(model)` = สายมาตรฐาน (`data/runtimes.js`) + `model.lineDefs` (LINEDEF)
 

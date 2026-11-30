@@ -59,7 +59,69 @@ FALKO.core.topology = (function () {
   /* ชานชาลาตามลำดับของ Line (สถานีจอดใช้รางตามชนิดสาย, สถานีที่วิ่งผ่านใช้รางหลัก) */
   function linePlatforms(lineId, dir, model) {
     var Ld = FALKO.core.expand.lineDef(lineId, model);
-    return FALKO.core.expand.path(lineId, dir, model).map(function (p) { return platformName(p.st, dir, p.pass ? 'main' : Ld.nodeType); });
+    var drawn = viaStationPlatforms(Ld, dir);
+    return FALKO.core.expand.path(lineId, dir, model).map(function (p) {
+      return (drawn && drawn[p.st]) || platformName(p.st, dir, p.pass ? 'main' : Ld.nodeType);
+    });
+  }
+
+  /* ---------- เส้นทางที่ผู้ใช้ลากเอง (LINEDEF ... VIA / VIAWB) ---------- */
+  /* เส้นทางผ่านจุด (node) ตามลำดับ ต่อกันโดยไม่ถอยกลับ -> { nodes, edges, len, segs:[...] } */
+  var viaCache = {};
+  function routeVia(points) {
+    if (!points || points.length < 2) return null;
+    var key = points.join(',');
+    if (viaCache[key]) return viaCache[key];
+    var nodes = [points[0]], edges = [], len = 0, segs = [], lastEdge = null;
+    for (var i = 1; i < points.length; i++) {
+      var p = shortest(points[i - 1], points[i], { startEdge: lastEdge }) || shortest(points[i - 1], points[i]);
+      if (!p) return null;
+      segs.push(p); nodes = nodes.concat(p.nodes.slice(1)); edges = edges.concat(p.edges); len += p.len; lastEdge = p.lastEdge;
+    }
+    return (viaCache[key] = { nodes: nodes, edges: edges, len: len, segs: segs });
+  }
+  /* สถานี -> ชานชาลาที่เส้นทางที่ลากผ่านจริง (ทิศนั้น) หรือ null ถ้าไม่ได้ลากไว้ */
+  function viaStationPlatforms(Ld, dir) {
+    var pts = Ld && Ld.via && Ld.via[dir];
+    if (!pts) return null;
+    var list = viaStations(pts); if (!list) return null;
+    var out = {};
+    list.forEach(function (x) { if (!out[x.code]) out[x.code] = x.plat; });
+    return out;
+  }
+  /* สถานีตามลำดับที่เส้นทางผ่านจุด pts ผ่านจริง -> [{ code, plat }] (รวม depot DP1) | null
+   * รวมชานชาลาที่จุดต้น/ปลายอยู่บนนั้นด้วย แม้เส้นทางไม่ได้วิ่งบนขอบชานชาลา */
+  function viaStations(pts) {
+    var r = routeVia(pts); if (!r) return null;
+    var g = build(), seq = platformsOnPath(r.edges);
+    function platAt(n) { return Object.keys(g.plats).filter(function (pn) { return stationOfPlatform(pn) && g.plats[pn].nodes.indexOf(n) >= 0; })[0]; }
+    var a = platAt(pts[0]), b = platAt(pts[pts.length - 1]);
+    if (a && seq.indexOf(a) < 0) seq.unshift(a);
+    if (b && seq.indexOf(b) < 0) seq.push(b);
+    var out = [];
+    seq.forEach(function (pn) { var c = stationOfPlatform(pn); if (!c) return; if (!out.length || out[out.length - 1].code !== c) out.push({ code: c, plat: pn }); });
+    return out;
+  }
+  /* ชานชาลาของสถานี code สำหรับ Line นั้น (ใช้กับ animation / export / speed profile) */
+  function stationPlatform(model, lineId, dir, code, pass) {
+    if (code === 'DP1') return 'DP1_' + dir;
+    var Ld = lineId ? FALKO.core.expand.lineDef(lineId, model) : null;
+    var drawn = viaStationPlatforms(Ld, dir);
+    return (drawn && drawn[code]) || platformName(code, dir, pass ? 'main' : (Ld ? Ld.nodeType : 'city'));
+  }
+  /* เส้นทางบนแผนผังของ Line ทั้งเส้น: ใช้เส้นที่ลากเองถ้ามี ไม่งั้นผ่านชานชาลาตามลำดับ */
+  function lineRoute(lineId, dir, model) {
+    var Ld = FALKO.core.expand.lineDef(lineId, model);
+    if (Ld.via && Ld.via[dir]) { var r = routeVia(Ld.via[dir]); if (r) return { nodes: r.nodes, edges: r.edges, len: r.len, drawn: true }; }
+    var plats = linePlatforms(lineId, dir, model).filter(Boolean), rt = routeThrough(plats);
+    return rt ? { nodes: rt.nodes, edges: rt.edges, len: rt.len, drawn: false } : null;
+  }
+  /* จุดอ้างอิงเริ่มต้นสำหรับแก้เส้นทาง (กลางชานชาลาของทุกสถานีที่จอด) */
+  function defaultWaypoints(lineId, dir, model) {
+    var Ld = FALKO.core.expand.lineDef(lineId, model);
+    if (Ld.via && Ld.via[dir]) return Ld.via[dir].slice();
+    var g = build(), path = FALKO.core.expand.path(lineId, dir, model), plats = linePlatforms(lineId, dir, model);
+    return plats.map(function (pn, i) { return path[i].pass || !g.plats[pn] ? null : g.plats[pn].mid; }).filter(function (x) { return x != null; });
   }
 
   /* --- binary heap เล็ก ๆ สำหรับ Dijkstra --- */
@@ -156,6 +218,17 @@ FALKO.core.topology = (function () {
     return { node: best, dist: bd };
   }
 
+  /* ชานชาลา -> ชื่อตาราง siding ใน Speed Profile (null = อยู่บนรางหลัก)
+   *   ลูปนอกฝั่ง EB (y < 150000) / ฝั่ง WB (y > 200000) ที่ HUM, SVB ; รางกลาง (ชานชาลา Express) ที่ MAS */
+  function sidingKey(pn, dir) {
+    var g = build(), p = pn && g.plats[pn]; if (!p) return null;
+    var c = p.station, y = p.y;
+    if ((c === 'HUM' || c === 'SVB') && y < 150000) return c + '_CITY_EB';
+    if ((c === 'HUM' || c === 'SVB') && y > 200000) return c + '_CITY_WB';
+    if (c === 'MAS' && y > 150000 && y < 200000) return 'MAS_EXPRESS_' + dir;
+    return null;
+  }
+
   /* ฝั่งของราง จากพิกัด y: รางหลัก EB = 150000, WB = 200000 */
   function sideOfY(y) { return y === 150000 ? 'EB' : y === 200000 ? 'WB' : y < 150000 ? 'N' : y > 200000 ? 'S' : 'M'; }
 
@@ -206,5 +279,6 @@ FALKO.core.topology = (function () {
   }
 
   return { build: build, shortest: shortest, signals: signals, points: points, sideOfY: sideOfY, platformsOnPath: platformsOnPath, routeThrough: routeThrough, pointAlong: pointAlong,
-           nearestNode: nearestNode, platformName: platformName, linePlatforms: linePlatforms, stationOfPlatform: stationOfPlatform };
+           nearestNode: nearestNode, platformName: platformName, linePlatforms: linePlatforms, stationOfPlatform: stationOfPlatform,
+           routeVia: routeVia, viaStations: viaStations, stationPlatform: stationPlatform, lineRoute: lineRoute, defaultWaypoints: defaultWaypoints, sidingKey: sidingKey };
 })();

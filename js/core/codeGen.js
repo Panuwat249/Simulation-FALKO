@@ -76,5 +76,12 @@ FALKO.core.codeGen = (function () {
     return clk(s.start) + ' ถึง ' + clk(s.end) + ' ทุก ' + hws.map(dur).join(' / ') + ' นาที (' + n + ' เที่ยวต่อทิศ)';
   }
 
-  return { tripBlock: tripBlock, falkoSlot: falkoSlot, parseFalkoSlot: parseFalkoSlot, describeSlot: describeSlot, clk: clk, dur: dur };
+  /* บรรทัด LINEDEF: stops เรียงทิศ EB ; via = { EB:[node..]|null, WB:[node..]|null } (เส้นทางที่ลากบนราง) */
+  function lineDefLine(name, nodeType, stops, color, via) {
+    via = via || {};
+    return 'LINEDEF ' + name + ' ' + String(nodeType).toUpperCase() + ' ' + stops.join(' ') + (color ? ' COLOR ' + color : '') +
+      (via.EB && via.EB.length > 1 ? ' VIA ' + via.EB.join(' ') : '') + (via.WB && via.WB.length > 1 ? ' VIAWB ' + via.WB.join(' ') : '');
+  }
+
+  return { tripBlock: tripBlock, lineDefLine: lineDefLine, falkoSlot: falkoSlot, parseFalkoSlot: parseFalkoSlot, describeSlot: describeSlot, clk: clk, dur: dur };
 })();

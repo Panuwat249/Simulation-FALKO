@@ -57,7 +57,9 @@ FALKO.core.speedProfile = (function () {
     var sp = SP(), tt = opts.tt || FALKO.data.trainTypes.city_line_130;
     var dx = opts.dx || 2, L = Math.abs(toCh - fromCh), n = Math.max(1, Math.ceil(L / dx)), step = L / n, sgn = toCh >= fromCh ? 1 : -1;
     var vmaxT = tt.vmaxMs * 3.6, decel = tt.decel || sp.train.decel, len = tt.lengthM || sp.train.length;
-    var ctx = { sidings: [sidingFor(opts.stopFrom, dir, opts.nodeType), sidingFor(opts.stopTo, dir, opts.nodeType)].filter(Boolean), tsrs: opts.tsrs || [] };
+    // opts.sidings = [siding ต้นทาง, siding ปลายทาง] จากชานชาลาที่ลากจริง (null = รางหลัก) ; ไม่ระบุ = ตามชนิดสาย
+    var sds = opts.sidings || [sidingFor(opts.stopFrom, dir, opts.nodeType), sidingFor(opts.stopTo, dir, opts.nodeType)];
+    var ctx = { sidings: sds.filter(Boolean), tsrs: opts.tsrs || [] };
     var ch = new Float64Array(n + 1), lim = new Float64Array(n + 1), grad = new Float64Array(n + 1);
     for (var i = 0; i <= n; i++) { ch[i] = fromCh + sgn * i * step; var l = limitAt(ch[i], dir, ctx); lim[i] = Math.min(l.lim, vmaxT); grad[i] = l.grad; }
     // ท้ายขบวน: ความเร็วจำกัดใช้ค่าต่ำสุดในช่วง [หัว - ความยาวขบวน, หัว]
@@ -92,7 +94,9 @@ FALKO.core.speedProfile = (function () {
   var cache = {};
   function chOf(code) { return SP().stations[code]; }
   function tsrList(model) { return (model && model.tsrs) || []; }
-  function factor(model, fromCode, toCode, dir, nodeType) {
+  /* sids (ไม่บังคับ) = [siding ต้นทาง, siding ปลายทาง] เมื่อผู้ใช้ลากเส้นทางเอง (LINEDEF VIA)
+   * ค่าฐานยังคิดจาก siding ตามชนิดสาย เพื่อให้เวลาเทียบกับ stt ของ FALKO ได้ */
+  function factor(model, fromCode, toCode, dir, nodeType, sids) {
     var tt = FALKO.core.expand.trainType(model);
     if (tt.runFactor) return tt.runFactor;
     var a = chOf(fromCode), b = chOf(toCode);
@@ -100,10 +104,10 @@ FALKO.core.speedProfile = (function () {
     var tsrs = tsrList(model).filter(function (t) { return (t.dir === 'BOTH' || t.dir === dir) && Math.max(t.from, t.to) >= Math.min(a, b) && Math.min(t.from, t.to) <= Math.max(a, b); });
     var keyT = [tt.vmaxMs, tt.accel, tt.decel, tt.lengthM].join(',');
     var k0 = [fromCode, toCode, dir, nodeType].join('|');
-    var k1 = k0 + '|' + keyT + '|' + tsrs.map(function (t) { return [t.from, t.to, t.speed, t.dir].join(':'); }).join(';');
+    var k1 = k0 + '|' + keyT + '|' + tsrs.map(function (t) { return [t.from, t.to, t.speed, t.dir].join(':'); }).join(';') + (sids ? '|S' + sids.join('/') : '');
     if (cache[k1] != null) return cache[k1];
     var base = cache[k0] != null ? cache[k0] : (cache[k0] = run(a, b, dir, { stopFrom: fromCode, stopTo: toCode, nodeType: nodeType }).time);
-    var cur = run(a, b, dir, { tt: tt, stopFrom: fromCode, stopTo: toCode, nodeType: nodeType, tsrs: tsrs }).time;
+    var cur = run(a, b, dir, { tt: tt, stopFrom: fromCode, stopTo: toCode, nodeType: nodeType, tsrs: tsrs, sidings: sids || null }).time;
     return (cache[k1] = cur / base);
   }
 

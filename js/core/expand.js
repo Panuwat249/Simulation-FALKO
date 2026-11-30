@@ -36,9 +36,17 @@ FALKO.core.expand = (function () {
     if (FALKO.core.speedProfile && FALKO.data.speedProfile) return tt.runFactor || 1;
     return FALKO.data.runFactorFor(tt);
   }
-  function pairFactor(model, from, to, dir, nodeType) {
+  function pairFactor(model, from, to, dir, nodeType, lineId) {
     if (!FALKO.core.speedProfile || !FALKO.data.speedProfile || trainType(model).runFactor) return 1;
-    return FALKO.core.speedProfile.factor(model, from, to, dir, nodeType);
+    return FALKO.core.speedProfile.factor(model, from, to, dir, nodeType, drawnSidings(model, lineId, dir, from, to));
+  }
+  /* LINEDEF ที่ลากเส้นทางเอง (VIA/VIAWB) -> siding จริงของชานชาลาต้นทาง/ปลายทาง (ต้องมี topology) */
+  function drawnSidings(model, lineId, dir, from, to) {
+    var L = lineId && model && model.lineDefs && model.lineDefs[lineId], TP = FALKO.core.topology;
+    if (!L || !L.via || !L.via[dir] || !TP || !FALKO.data.topology) return null;
+    var p = path(lineId, dir, model), pass = {};
+    p.forEach(function (x) { pass[x.st] = x.pass; });
+    return [from, to].map(function (c) { return TP.sidingKey(TP.stationPlatform(model, lineId, dir, c, pass[c]), dir); });
   }
 
   /* ชนิดรถของแผน: มาตรฐาน (.zug) หรือ TRAINTYPEDEF */
@@ -96,7 +104,7 @@ FALKO.core.expand = (function () {
       var cur = p[i];
       if (i === 0) { stops.push({ st: cur.st, arr: null, dep: t, pass: false }); continue; }
       var prev = p[i - 1];
-      t += segTime(model, nodeOf(prev.st, L.nodeType), nodeOf(cur.st, L.nodeType), errors) * pairFactor(model, prev.st, cur.st, dir, L.nodeType);
+      t += segTime(model, nodeOf(prev.st, L.nodeType), nodeOf(cur.st, L.nodeType), errors) * pairFactor(model, prev.st, cur.st, dir, L.nodeType, trip.line);
       if (cur.pass) {
         t -= model.passBonus / 2;                 // ไม่ต้องเบรกเข้าสถานี
         stops.push({ st: cur.st, arr: t, dep: t, pass: true });

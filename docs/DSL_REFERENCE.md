@@ -64,7 +64,7 @@ DELAY ...          (ไม่บังคับ, ใช้ตอนจำลอ�
 | `PASSBONUS t` | 20 | วินาทีที่ประหยัดได้เมื่อวิ่งผ่านสถานีโดยไม่จอด (สาย Express) |
 | `RECOVERY t` | 0 | ตอนจำลอง: รถล่าช้าลดเวลาจอดได้สถานีละเท่านี้ |
 | `TRAINTYPEDEF ชื่อ VMAX km/h [CARS n] [LENGTH m] [CAPACITY n] [TURN s] [ACCEL m/s²] [DECEL m/s²] [RUNFACTOR x]` | - | ชนิดรถที่สร้างเอง (Train Type > Insert Train Type) ใช้ด้วย `TRAINTYPE ชื่อ` ; ตัวคูณเวลาวิ่งคำนวณจาก VMAX/ACCEL/DECEL เทียบ city_line_130 หรือกำหนดตรงด้วย RUNFACTOR |
-| `LINEDEF ชื่อ CITY\|EXPRESS สถานี1 สถานี2 ... [COLOR #hex]` | - | Line ที่สร้างจากการคลิกบนราง (Timetable > Insert Line) สถานีที่ระบุ = จอด, สถานีในช่วงที่ไม่ระบุ = วิ่งผ่าน ; ใช้ใน `TRIP ... LINE ชื่อ` |
+| `LINEDEF ชื่อ CITY\|EXPRESS สถานี1 สถานี2 ... [COLOR #hex] [VIA n1 n2 ...] [VIAWB n1 n2 ...]` | - | Line ที่สร้างจากการคลิกบนราง (Timetable > Insert Line) สถานีที่ระบุ = จอด, สถานีในช่วงที่ไม่ระบุ = วิ่งผ่าน ; ใช้ใน `TRIP ... LINE ชื่อ`. `VIA` / `VIAWB` = หมายเลข node (ARL_Mainline.geo) ที่คลิกบนรางของทิศ EB / WB ตามลำดับ: เส้นทาง, ชานชาลา (เช่น รางกลางที่ SVB = `SVB_CITY_WB`), animation, export และความเร็วจำกัด (siding ใน Speed Profile) ใช้รางที่ลากจริง ; ไม่ใส่ = ใช้ชานชาลาตามชนิดสาย. แก้ได้ที่ ดับเบิลคลิกเส้นทาง > แก้เส้นทางบนราง |
 | `TSR จาก ถึง km/h [EB\|WB\|BOTH] [NOTE ข้อความ]` | - | Temporary Speed Restriction ตาม chainage (`24+900`, `24.9` กม. หรือ `24900` ม.) ; เวลาวิ่งช่วงนั้นคำนวณใหม่ตาม Speed Profile + ความเร่ง/เบรกของรถ ; แสดงกรอบแดงบนแผนผัง |
 | `PULLINOUT ALL\|NONE` | ALL | สร้างเที่ยว Pull-Out/Pull-In เข้าออก depot หรือไม่ (= Settings > Construction > Generate Pull-Out/Pull-In Trips) |
 
