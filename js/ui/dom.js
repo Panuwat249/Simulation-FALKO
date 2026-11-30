@@ -105,6 +105,16 @@ FALKO.ui.dom = (function () {
     var slot = ((n - 1) % 8) + 1;
     return { color: cs.getPropertyValue('--s' + slot).trim(), dash: n > 8 ? [6, 3] : [] };
   }
+  /* สีที่ผู้ใช้กำหนดให้ Line (LINEDEF ... COLOR #hex) หรือ null = ใช้สีตามรถ */
+  function lineColor(model, lineId) {
+    var d = lineId && model && model.lineDefs && model.lineDefs[lineId];
+    return d && d.color ? d.color : null;
+  }
+  /* สีของเที่ยว: Service บน Line ที่กำหนดสี -> สีของ Line ; อื่น ๆ -> สีของรถ */
+  function runStyle(run, model) {
+    var vs = vehicleStyle(run.vehicle), lc = run.type === 'SERVICE' ? lineColor(model, run.line) : null;
+    return { color: lc || vs.color, dash: vs.dash, lineColored: !!lc };
+  }
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
   /* แถวข้อความ error/warning/ok */
@@ -115,5 +125,5 @@ FALKO.ui.dom = (function () {
   }
 
   return { $: $, h: h, icon: icon, esc: esc, setupTabs: setupTabs, segmented: segmented, toast: toast,
-           download: download, downloadBytes: downloadBytes, copy: copy, vehicleStyle: vehicleStyle, cssVar: cssVar, msgItem: msgItem };
+           download: download, downloadBytes: downloadBytes, copy: copy, vehicleStyle: vehicleStyle, lineColor: lineColor, runStyle: runStyle, cssVar: cssVar, msgItem: msgItem };
 })();

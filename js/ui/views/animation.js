@@ -40,7 +40,25 @@ FALKO.ui.views.animation = (function () {
     slot.appendChild(clockEl); slot.appendChild(speedEl);
   }
 
-  function ensureScene() { if (!sc) { sc = FALKO.ui.topoDraw.create(host, { height: 330, label: 'ตำแหน่งขบวนรถบนแผนผังรางจริง ณ เวลาที่แสดง รายชื่อรถอยู่ในตารางด้านล่าง' }); sc.onZoom = draw; } return sc; }
+  function ensureScene() { if (!sc) { sc = FALKO.ui.topoDraw.create(host, { height: 330, label: 'ตำแหน่งขบวนรถบนแผนผังรางจริง ณ เวลาที่แสดง รายชื่อรถอยู่ในตารางด้านล่าง' }); sc.onZoom = function () { bgRoutes(); draw(); }; } return sc; }
+  /* เส้นทางของทุก Line (จางๆ ใต้ขบวนรถ) ตามที่กำหนด/ลากไว้ สีเดียวกับหน้า Track Topology + Timetable */
+  function bgRoutes() {
+    if (!sc) return;
+    var L = sc.layers.routes; while (L.firstChild) L.removeChild(L.firstChild);
+    if (!R || !R.model) return;
+    var kE = 0, kW = 0;
+    R.model.trips.forEach(function (t, i) {
+      if (t.active === false) return;
+      var col = D.lineColor(R.model, t.line) || D.vehicleStyle(i + 1).color;
+      ['EB', 'WB'].forEach(function (dir) {
+        if (t.dir !== 'BOTH' && t.dir !== dir) return;
+        var r = TP.lineRoute(t.line, dir, R.model); if (!r) return;
+        var off = dir === 'EB' ? -(7 + (kE++) * 4) : (7 + (kW++) * 4);
+        var pl = sc.s('polyline', { points: FALKO.ui.topoDraw.points(sc, r.nodes, off), fill: 'none', stroke: col, 'stroke-width': 2.2, opacity: .5, 'stroke-linejoin': 'round' }, L);
+        sc.s('title', {}, pl, 'Line ' + t.line + ' ' + dir + ' (Trip ' + t.name + ')');
+      });
+    });
+  }
   function firstTime() { return R && R.sched && R.sched.allRuns.length ? Math.floor(R.sched.allRuns[0].dep / 60) * 60 : 4 * 3600; }
   function setPlayIcon() { playBtn.innerHTML = ''; playBtn.appendChild(D.icon(a.playing ? 'pause' : 'play')); }
   function toggle() { if (a.playing) pause(); else play(); }
@@ -70,12 +88,20 @@ FALKO.ui.views.animation = (function () {
     var stops = stopsFor(run);
     if (t < stops[0].dep || t > stops[stops.length - 1].arr) return null;
     var svc = run.type === 'SERVICE', nt = svc ? FALKO.core.expand.lineDef(run.line, R.model).nodeType : 'city', ln = svc ? run.line : null;
+    // เที่ยว depot: สถานีต้น/ปลายทางใช้ชานชาลาเดียวกับเที่ยว Service ที่ต่อกัน (ไม่กระโดดไปอีกราง)
+    var adj = svc ? null : adjService.get(run);
+    function pf(s0, typ) {
+      if (adj && s0.st === adj.code) return TP.stationPlatform(R.model, adj.line, adj.dir, s0.st, false);
+      return platOf(s0.st, run.dir, typ, ln);
+    }
     for (var i = 0; i < stops.length; i++) {
       var s = stops[i], n = stops[i + 1];
-      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return atPlatform(platOf(s.st, run.dir, nt, ln), run.dir, s.st);
+      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return atPlatform(pf(s, nt), run.dir, s.st);
       if (n && s.dep != null && t >= s.dep && t <= n.arr) {
-        var pa = platOf(s.st, run.dir, s.pass ? 'main' : nt, ln), pb = platOf(n.st, run.dir, n.pass ? 'main' : nt, ln);
-        var leg = pa && pb ? TP.routeThrough([pa, pb]) : null;
+        var pa = pf(s, s.pass ? 'main' : nt), pb = pf(n, n.pass ? 'main' : nt);
+        // Service ของ Line ที่ลากเอง -> วิ่งตามเส้นที่ลากจริง (ผ่านประแจ/ทางข้ามตามที่ลาก)
+        var leg = ln && s.st !== 'DP1' && n.st !== 'DP1' ? TP.lineLeg(R.model, ln, run.dir, s.st, n.st, s.pass, n.pass)
+          : (pa && pb ? TP.routeThrough([pa, pb]) : null);
         var f = (t - s.dep) / Math.max(1, n.arr - s.dep);
         if (!leg) return atPlatform(pa || pb, run.dir, s.st);
         var p = TP.pointAlong(leg.nodes, f), q = TP.pointAlong(leg.nodes, Math.min(1, f + 0.01));
@@ -85,7 +111,19 @@ FALKO.ui.views.animation = (function () {
       }
     }
     var l = stops[stops.length - 1];
-    return atPlatform(platOf(l.st, run.dir, nt), run.dir, l.st);
+    return atPlatform(pf(l, nt), run.dir, l.st);
+  }
+  /* เที่ยว depot -> Service ที่ต่อกัน { line, dir, code } (คำนวณใหม่ทุกครั้งที่ render) */
+  var adjService = new Map();
+  function buildAdj() {
+    adjService = new Map();
+    if (!R || !R.sched) return;
+    R.sched.vehicles.forEach(function (v) {
+      v.runs.forEach(function (r, i) {
+        if (r.type === 'PULL_OUT') { var nx = v.runs.slice(i + 1).find(function (x) { return x.type === 'SERVICE'; }); if (nx) adjService.set(r, { line: nx.line, dir: nx.dir, code: nx.stops[0].st }); }
+        if (r.type === 'PULL_IN') { var pv = v.runs.slice(0, i).reverse().find(function (x) { return x.type === 'SERVICE'; }); if (pv) adjService.set(r, { line: pv.line, dir: pv.dir, code: pv.stops[pv.stops.length - 1].st }); }
+      });
+    });
   }
   function atPlatform(pn, dir, code) {
     var p = pn && sc.graph.plats[pn]; if (!p) return null;
@@ -93,7 +131,7 @@ FALKO.ui.views.animation = (function () {
     return { x: c[0], y: c[1], ang: dir === 'EB' ? 0 : Math.PI, at: code };
   }
 
-  function render(result, state) { R = result; st = state; if (!D.$('view-anim').hidden) { ensureScene().redraw(); draw(); } }
+  function render(result, state) { R = result; st = state; buildAdj(); if (!D.$('view-anim').hidden) { ensureScene().redraw(); bgRoutes(); draw(); } }
 
   function draw() {
     if (!host) return;
@@ -112,7 +150,7 @@ FALKO.ui.views.animation = (function () {
           if (run.type === 'PULL_IN') found = { depot: true };
           else {
             var nt = FALKO.core.expand.lineDef(run.line, R.model).nodeType;
-            var wl = atPlatform(platOf(run.dest, run.dir, nt), run.dir, run.dest);
+            var wl = atPlatform(platOf(run.dest, run.dir, nt, run.type === 'SERVICE' ? run.line : null), run.dir, run.dest);
             found = { wait: run.dest, run: run, next: next, loc: wl };
           }
           break;
@@ -128,7 +166,7 @@ FALKO.ui.views.animation = (function () {
       var late = r.run && st && st.simulated && R.sim && R.sim.actual[r.run.trainId] && R.sim.actual[r.run.trainId].delayEnd > 30;
       var g = sc.s('g', { transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (r.loc.ang * 180 / Math.PI).toFixed(1) + ')' }, L);
       sc.s('title', {}, g, 'Train ' + r.v.name + ' ' + r.run.trainId);
-      sc.s('path', { d: 'M-15 -5H8L15 0L8 5H-15Z', fill: D.vehicleStyle(r.v.idx).color, stroke: late ? D.cssVar('--c-crit') : cCanvas, 'stroke-width': late ? 2.5 : 1.2 }, g);
+      sc.s('path', { d: 'M-15 -5H8L15 0L8 5H-15Z', fill: (r.run && r.run.type === 'SERVICE' && D.lineColor(R.model, r.run.line)) || D.vehicleStyle(r.v.idx).color, stroke: late ? D.cssVar('--c-crit') : cCanvas, 'stroke-width': late ? 2.5 : 1.2 }, g);
       sc.s('text', { x: x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: cText }, L, r.v.name);
     });
     var dp = sc.graph.plats.DP1_EB;
@@ -159,6 +197,6 @@ FALKO.ui.views.animation = (function () {
       ' &nbsp; <b>Project:</b> SARL &nbsp; <b>Scenario:</b> ' + D.esc(R && R.model ? R.model.plan : '<undefined>') + ' &nbsp; <b>Topology:</b> ARL_Mainline.geo';
   }
 
-  return { ids: ['anim'], mount: mount, render: render, show: function () { ensureScene().redraw(); draw(); }, head: head, play: play, pause: pause, setTime: setTime,
+  return { ids: ['anim'], mount: mount, render: render, show: function () { ensureScene().redraw(); bgRoutes(); draw(); }, head: head, play: play, pause: pause, setTime: setTime,
            isPlaying: function () { return a.playing; }, zoom: function (f) { ensureScene(); if (f) sc.zoom(f); else sc.full(); } };
 })();

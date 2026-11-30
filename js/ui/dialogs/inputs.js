@@ -151,10 +151,10 @@ FALKO.ui.dialogs.inputs = (function () {
     });
     var tbl = h('table', { class: 'data' }, [h('thead', {}, [h('tr', {}, [h('th', { text: 'Stop' }), h('th', { text: 'Dwell Time [s]' }), h('th', { class: 'left', text: 'หมายเหตุ' })])]),
       h('tbody', {}, inputs.map(function (x) { return h('tr', {}, [h('td', { text: x.st }), h('td', {}, [x.el]), h('td', { class: 'left', text: x.term ? 'ต้น/ปลายทาง (กลับหัวรถ)' : '' })]); }))]);
-    var col = D.vehicleStyle(L.tripIdx + 1).color;
+    var col = D.lineColor(M, t.line) || D.vehicleStyle(L.tripIdx + 1).color;
     var body = h('div', { style: 'display:grid;gap:12px' }, [
       row('Name', input(L.name, { readonly: true })),
-      row('Color', h('div', {}, [h('span', { class: 'swatch', style: 'background:' + col + ';width:28px;height:14px' }), ' ตามสีของ Trip']), null),
+      row('Color', h('div', {}, [h('span', { class: 'swatch', style: 'background:' + col + ';width:28px;height:14px' }), D.lineColor(M, t.line) ? ' สีของ Line ' + t.line + ' (LINEDEF COLOR)' : ' ตามสีของ Trip']), null),
       row('Line', h('div', { text: FALKO.core.expand.lineDef(t.line, M).name + ' ทิศ ' + dir + ' (Trip ' + t.name + ', Set ' + L.set + ')' })),
       h('div', { class: 'table-wrap', style: 'max-height:46vh' }, [tbl])
     ]);

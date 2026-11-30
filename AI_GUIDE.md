@@ -59,6 +59,8 @@ frequency.html : js/pages/frequency.js
     (LINEDEF เดิม = อัปเดต VIA ทิศนั้น ; สายมาตรฐาน = สร้าง LINEDEF R# ใหม่แล้วเปลี่ยน LINE ของ Trip นั้น)
   - ชานชาลาของ Line ที่ลากเอง: `core/topology.js` `stationPlatform / linePlatforms / lineRoute / viaStations` (ใช้ทั้ง animation, exportPack)
     และ `expand.pairFactor(..., lineId)` -> `topology.sidingKey` เลือก siding ใน Speed Profile จากตำแหน่ง y ของชานชาลาจริง
+- Animation: Service ของ Line ที่ลากเองวิ่งตาม `topology.lineLeg` (ตัดช่วงจากเส้นที่ลาก), เที่ยว depot ใช้ชานชาลาเดียวกับ Service ที่ต่อกัน,
+  พื้นหลังวาดเส้นทางของทุก Line ; สีของ Line (`LINEDEF COLOR`) ใช้ทุกหน้าต่างผ่าน `dom.lineColor / dom.runStyle` (TDD, Animation, Input: Line)
 - แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
 - parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)

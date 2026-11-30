@@ -138,7 +138,7 @@ FALKO.ui.views.tdd = (function () {
       var depot = run.type !== 'SERVICE';
       if (depot && !view.depot) return;
       var a = simOn ? R.sim.actual[run.trainId] : null, delayed = a && (a.delayEnd > 1 || a.delayStart > 1);
-      var vs = D.vehicleStyle(run.vehicle);
+      var vs = D.runStyle(run, R.model);   // Line ที่กำหนดสี (LINEDEF COLOR) ใช้สีของ Line
       var pts = rawPoints(run.stops).map(function (p) { return pos(p[0], p[1]); });
       g.lineWidth = depot ? 1 : delayed ? 1 : 1.8;
       g.strokeStyle = depot ? D.cssVar('--c-depot-run') : vs.color;
@@ -170,6 +170,9 @@ FALKO.ui.views.tdd = (function () {
   function drawLegend(simOn) {
     legend.innerHTML = '';
     R.sched.vehicles.forEach(function (v) { var s = D.vehicleStyle(v.idx); legend.appendChild(h('span', {}, [h('i', { class: s.dash.length ? 'dash' : '', style: 'border-color:' + s.color }), 'Train ' + v.name])); });
+    // Line ที่กำหนดสีเอง
+    var usedL = {};
+    R.model.trips.forEach(function (t) { var c = D.lineColor(R.model, t.line); if (c && !usedL[t.line]) { usedL[t.line] = 1; legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + c }), 'Line ' + t.line])); } });
     if (view.depot) legend.appendChild(h('span', {}, [h('i', { class: 'dash', style: 'border-color:' + D.cssVar('--c-depot-run') }), 'Pull-Out / Pull-In']));
     if (simOn) legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + D.cssVar('--c-actual') }), 'Simulated (ล่าช้า)']));
   }

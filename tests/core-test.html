@@ -207,6 +207,8 @@
   var tA = RV.runs.find(function (r) { return r.trip === 'A'; }), tB = RV.runs.find(function (r) { return r.trip === 'B'; });
   var dA = tA.stops[1].arr - tA.stops[0].dep, dB = tB.stops[1].arr - tB.stops[0].dep;
   check('VIA: รางกลางเร็วกว่าลูปนอก (ไม่ต้องลดความเร็วผ่านประแจ)', dA < dB, dA.toFixed(1) + ' < ' + dB.toFixed(1));
+  var legV = TPv.lineLeg(RV.model, 'R1', 'EB', 'LKB', 'SVB', false, false), fullV = TPv.lineRoute('R1', 'EB', RV.model);
+  check('VIA: animation วิ่งตามเส้นที่ลาก (lineLeg เป็นช่วงของเส้นที่ลาก จบที่รางกลาง SVB)', legV && legV.drawn && fullV.nodes.join(',').indexOf(legV.nodes.join(',')) >= 0 && gv.plats.SVB_CITY_WB.nodes.indexOf(legV.nodes[legV.nodes.length - 1]) >= 0, legV && legV.nodes.slice(-3).join(','));
   var lineV = FALKO.core.codeGen.lineDefLine('R9', 'city', ['LKB', 'SVB'], '#123456', { EB: [1, 2], WB: null });
   check('codeGen.lineDefLine', lineV === 'LINEDEF R9 CITY LKB SVB COLOR #123456 VIA 1 2', lineV);
   check('คอมเมนต์ # ยังใช้ได้', FALKO.core.parser.tokenize('FLEET 6 # หกคัน').length === 2);
