@@ -132,7 +132,8 @@ FALKO.ui.dialogs.inputs = (function () {
 
   function removeTrip(name) {
     var M = model();
-    if (M.trips.length <= 1) { FALKO.ui.dialog.message('warning', 'FALKO', 'ต้องมีอย่างน้อย 1 Trip ลบไม่ได้'); return false; }
+    // ลบ Trip สุดท้ายได้ (แผนว่างใช้ได้) ; LINEDEF ของ Trip ยังอยู่ (แสดงเป็น Line เส้นประ "ยังไม่มี Trip")
+    if (!M.trips.some(function (t) { return t.name === name; })) return false;
     app.applyCode(E.removeTrip(app.getCode(), name), 'ลบ Trip ' + name);
     app.select(null);
   }
@@ -180,7 +181,7 @@ FALKO.ui.dialogs.inputs = (function () {
   function set(setId) {
     var M = model(); if (!M) return;
     var i = +setId.slice(1), t = M.trips[i]; if (!t) return;
-    var struct = t.dir === 'BOTH' ? 'L' + (2 * i) + '+L' + (2 * i + 1) : t.dir === 'EB' ? 'L' + (2 * i) : 'L' + (2 * i + 1);
+    var ln = FALKO.core.expand.lineNames(M)[i], struct = [ln.EB, ln.WB].filter(Boolean).join('+');
     var offI = input(t.offset != null ? durStr(t.offset) : '', { placeholder: 'อัตโนมัติ (' + durStr(t.effectiveOffset) + ')' });
     var body = h('div', { style: 'display:grid;gap:12px' }, [
       row('Name', input(setId, { readonly: true })),

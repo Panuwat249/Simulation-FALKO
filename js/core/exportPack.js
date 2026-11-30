@@ -31,6 +31,7 @@ FALKO.core.exportPack = (function () {
     c.tt = E.trainType(m);
     c.lineIdx = {};   // trip name -> index
     m.trips.forEach(function (t, i) { c.lineIdx[t.name] = i; });
+    c.lineNames = E.lineNames(m);
     c.runs = R.sched.allRuns.slice().sort(function (a, b) { return a.dep - b.dep; });
     c.byVeh = {};
     R.sched.vehicles.forEach(function (v) { c.byVeh[v.idx] = v; });
@@ -38,7 +39,7 @@ FALKO.core.exportPack = (function () {
   }
   function nodeType(c, run) { return run.type === 'SERVICE' ? E.lineDef(run.line, c.m).nodeType : 'city'; }
   function lineName(c, run) {
-    if (run.type === 'SERVICE') return 'L' + (2 * c.lineIdx[run.trip] + (run.dir === 'WB' ? 1 : 0));
+    if (run.type === 'SERVICE') return c.lineNames[c.lineIdx[run.trip]][run.dir] || 'L0';
     var v = c.byVeh[run.vehicle], i = v.runs.indexOf(run);
     var nb = run.type === 'PULL_OUT' ? v.runs.slice(i + 1).find(isSvc) : v.runs.slice(0, i).reverse().find(isSvc);
     var ln = nb ? lineName(c, nb) : 'L0';
@@ -72,8 +73,8 @@ FALKO.core.exportPack = (function () {
       ['EB', 'WB'].forEach(function (dir, k) {
         if (t.dir !== 'BOTH' && t.dir !== dir) return;
         var off = (dir === 'WB' && t.dir === 'BOTH' ? t.effectiveOffset || 0 : 0) + (t.gap || 0);
-        var nm = t.name + '_L' + (2 * i + k) + '0'; names.push(nm);
-        var parts = ['f', nm, 'L' + (2 * i + k), '0 -1 1 0 0', t.slots.length];
+        var ln = c.lineNames[i][dir], nm = t.name + '_' + ln + '0'; names.push(nm);
+        var parts = ['f', nm, ln, '0 -1 1 0 0', t.slots.length];
         t.slots.forEach(function (s) { var hws = s.headways && s.headways.length ? s.headways : [s.headway]; parts.push(s.start + off, hws.length); hws.forEach(function (x) { parts.push(x); }); parts.push(s.end + off); });
         parts.push('-1.000000'); out.push(parts.join(' '));
       });

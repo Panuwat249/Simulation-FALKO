@@ -38,6 +38,15 @@
   };
 
   /* ================= สร้างตาราง (Construction) ================= */
+  /* วัตถุที่เลือกยังมีอยู่ในแผนใหม่หรือไม่ */
+  function selectionValid(sel, m) {
+    if (!m) return false;
+    if (sel.kind === 'trip') return m.trips.some(function (t) { return t.name === sel.id; });
+    if (sel.kind === 'set') return !!m.trips[+String(sel.id).slice(1)];
+    if (sel.kind === 'line') return V.topology.linesOf(m).some(function (l) { return l.name === sel.id; });
+    if (sel.kind === 'linedef') return !!(m.lineDefs && m.lineDefs[sel.id]);
+    return true;
+  }
   function applyCode(text, label) {
     var cur = UI.editor.getValue();
     if (cur !== text) { S.undo.push(cur); if (S.undo.length > 50) S.undo.shift(); S.redo = []; }
@@ -56,7 +65,7 @@
     FALKO.ui.store.setCode(code);
     S.R = FALKO.core.pipeline.generate(code);
     S.simulated = false;
-    if (S.selection && S.selection.kind === 'trip' && !(S.R.model && S.R.model.trips.some(function (t) { return t.name === S.selection.id; }))) S.selection = null;
+    if (S.selection && !selectionValid(S.selection, S.R.model)) S.selection = null;   // เช่น หลังลบ Trip ชื่อ Line/Set เลื่อน
     renderAll();
     // แถบความคืบหน้าแบบ FALKO (ตัวเลขคำนวณเสร็จแล้ว แค่แสดงขั้นตอนให้เห็น)
     var prog = D.$('statusProg'), bar = prog.firstChild, k = 0;
@@ -160,7 +169,7 @@
     var sel = S.selection, m = S.R.model;
     if (sel.kind === 'trip') return m.trips.find(function (t) { return t.name === sel.id; }) || null;
     if (sel.kind === 'set') return m.trips[+sel.id.slice(1)] || null;
-    if (sel.kind === 'line') return m.trips[Math.floor(+sel.id.slice(1) / 2)] || null;
+    if (sel.kind === 'line') { var l = V.topology.linesOf(m).find(function (x) { return x.name === sel.id; }); return l ? l.trip : null; }
     return null;
   }
 
@@ -189,7 +198,16 @@
       applyCode(FALKO.core.codeEdit.replaceTrip(UI.editor.getValue(), null, FALKO.core.codeGen.tripBlock(nt)), 'Paste Trip ' + nt.name);
       S.selection = { kind: 'trip', id: nt.name };
     },
-    remove: function () { var t = selectedTrip(); if (t) DL.inputs.removeTrip(t.name); },
+    remove: function () {
+      var sel = S.selection;
+      if (sel && sel.kind === 'linedef') {   // Line ที่ลากไว้แต่ยังไม่มี Trip
+        var txt = UI.editor.getValue().split(/\r?\n/).filter(function (l) { var tk = FALKO.core.parser.tokenize(l); return !(tk[0] && tk[0].toUpperCase() === 'LINEDEF' && String(tk[1]).toUpperCase() === sel.id); }).join('\n');
+        S.selection = null; applyCode(txt, 'ลบ Line ' + sel.id); return;
+      }
+      var t = selectedTrip();
+      if (t) DL.inputs.removeTrip(t.name);
+      else if (sel) status('ลบ ' + sel.id + ' ไม่ได้: สร้างอัตโนมัติจาก Trip (ลบ Trip / Set / Line แทน)');
+    },
     editSel: function () { if (S.selection) openObject(S.selection.kind, S.selection.id); },
     // View > Zoom: ใช้กับหน้าต่างที่เปิดอยู่ (Time Distance = ซูมเวลา, แผนผังราง/Animation = ซูมภาพ)
     full: function () { if (S.view === 'tdd') V.tdd.full(); else if (S.view === 'anim') V.animation.zoom(0); else V.topology.zoom(S.view, 0); },
@@ -235,7 +253,7 @@
       { label: 'Cut', shortcut: 'Ctrl+X', disabled: noSel, action: ACTIONS.cut },
       { label: 'Copy', shortcut: 'Ctrl+C', disabled: noSel, action: ACTIONS.copy },
       { label: 'Paste', shortcut: 'Ctrl+V', disabled: function () { return !S.clipboard; }, action: ACTIONS.paste },
-      { label: 'Remove Object', shortcut: 'Del', disabled: noSel, action: ACTIONS.remove },
+      { label: 'Remove Object', shortcut: 'Del', disabled: function () { return noSel() && !(S.selection && S.selection.kind === 'linedef'); }, action: ACTIONS.remove },
       { sep: true },
       { label: 'Edit Selected Object...', shortcut: 'Enter', disabled: function () { return !S.selection; }, action: ACTIONS.editSel }
     ] },

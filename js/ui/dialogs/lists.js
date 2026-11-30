@@ -33,8 +33,9 @@ FALKO.ui.dialogs.lists = (function () {
       out.push(pad(l.name, 6) + pad(l.dir, 11) + stops.join(' '));
     });
     out.push('', 'Sets:', 'Name  Structure  Ser.Gap', pad('', 60).replace(/ /g, '-'));
+    var LNs = FALKO.core.expand.lineNames(m);
     m.trips.forEach(function (tr, i) {
-      var st = tr.dir === 'BOTH' ? 'L' + 2 * i + '+L' + (2 * i + 1) : tr.dir === 'EB' ? 'L' + 2 * i : 'L' + (2 * i + 1);
+      var st = [LNs[i].EB, LNs[i].WB].filter(Boolean).join('+');
       out.push(pad('M' + i, 6) + pad(st, 11) + (tr.effectiveOffset != null ? tr.effectiveOffset : '-'));
     });
     out.push('', 'Trips:', 'Name                 Line/Set  TripType      Gap  State     Slots', pad('', 90).replace(/ /g, '-'));

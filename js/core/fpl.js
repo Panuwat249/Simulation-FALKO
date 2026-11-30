@@ -37,16 +37,17 @@ FALKO.core.fpl = (function () {
       parts.push('0.500000');
       out.push(parts.join(' '));
     });
-    var E = FALKO.core.expand;
+    var E = FALKO.core.expand, LN = E.lineNames(model);
     model.trips.forEach(function (t, i) {
-      ['EB', 'WB'].forEach(function (dir, k) {
+      ['EB', 'WB'].forEach(function (dir) {
+        if (!LN[i][dir]) return;   // Trip ทิศเดียว: ไม่มี Line ของอีกทิศ
         var p = E.path(t.line, dir, model).filter(function (x) { return !x.pass; });
         var names = p.map(function (x, j) {
           var st = FALKO.data.stationByCode(x.st);
           var term = j === 0 || j === p.length - 1;
           return { name: st.falko[dir], d: E.dwellOf(t, dir, x.st, term) };
         }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-        out.push(['h', 'L' + (i * 2 + k), names.length].concat(names.map(function (n) { return n.name + ' ' + dwellTuple(n.d); })).join(' '));
+        out.push(['h', LN[i][dir], names.length].concat(names.map(function (n) { return n.name + ' ' + dwellTuple(n.d); })).join(' '));
       });
     });
     var fleet = model.fleet || 9;

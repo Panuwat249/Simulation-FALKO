@@ -213,6 +213,10 @@
   check('codeGen.lineDefLine', lineV === 'LINEDEF R9 CITY LKB SVB COLOR #123456 VIA 1 2', lineV);
   check('คอมเมนต์ # ยังใช้ได้', FALKO.core.parser.tokenize('FLEET 6 # หกคัน').length === 2);
 
+  // ชื่อ Line เรียงต่อกันตามทิศที่ Trip วิ่งจริง (Trip ทิศเดียวไม่เว้นเลข)
+  var LNt = FALKO.core.expand.lineNames({ trips: [{ dir: 'EB' }, { dir: 'WB' }, { dir: 'BOTH' }] });
+  check('lineNames: L0 / L1 / L2+L3', LNt[0].EB === 'L0' && !LNt[0].WB && LNt[1].WB === 'L1' && LNt[2].EB === 'L2' && LNt[2].WB === 'L3', JSON.stringify(LNt));
+
   // Scenario ว่าง (ไม่มี TRIP) ไม่ใช่ error
   var RE = FALKO.core.pipeline.generate('PLAN EMPTY\nFLEET 6\n');
   check('แผนว่าง: ไม่มี error, empty = true', RE.errors.length === 0 && RE.empty === true, JSON.stringify(RE.errors));

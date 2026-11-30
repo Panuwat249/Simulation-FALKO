@@ -61,6 +61,19 @@ FALKO.core.expand = (function () {
     return out;
   }
 
+  /* ชื่อ Line (FALKO) ของแต่ละ Trip: เรียงต่อกัน L0, L1, L2 ... ตามทิศที่ Trip วิ่งจริง
+   * -> [{ EB: 'L0'|null, WB: 'L1'|null, set: 'M0' }] (index ตรงกับ model.trips)
+   * Trip ไป-กลับทุกตัว = L(2i), L(2i+1) เหมือน FALKO ; Trip ทิศเดียวไม่เว้นเลขให้ทิศที่ไม่มี */
+  function lineNames(model) {
+    var k = 0;
+    return ((model && model.trips) || []).map(function (t, i) {
+      var o = { EB: null, WB: null, set: 'M' + i };
+      if (t.dir !== 'WB') o.EB = 'L' + (k++);
+      if (t.dir !== 'EB') o.WB = 'L' + (k++);
+      return o;
+    });
+  }
+
   /* รูปแบบสาย: สายมาตรฐาน (data/runtimes.js) หรือ LINEDEF ของแผนนี้ */
   function lineDef(lineId, model) {
     return (model && model.lineDefs && model.lineDefs[lineId]) || FALKO.data.lines[lineId] || FALKO.data.lines.CITY;
@@ -166,5 +179,5 @@ FALKO.core.expand = (function () {
     return { runs: runs, errors: errors };
   }
 
-  return { run: run, buildRun: buildRun, path: path, lineDef: lineDef, allLines: allLines, trainType: trainType, allTrainTypes: allTrainTypes, pairFactor: pairFactor, segTime: segTime, slotTimes: slotTimes, dwellOf: dwellOf };
+  return { run: run, buildRun: buildRun, lineNames: lineNames, path: path, lineDef: lineDef, allLines: allLines, trainType: trainType, allTrainTypes: allTrainTypes, pairFactor: pairFactor, segTime: segTime, slotTimes: slotTimes, dwellOf: dwellOf };
 })();

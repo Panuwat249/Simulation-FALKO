@@ -24,10 +24,10 @@ FALKO.ui.views.topology = (function () {
 
   /* ชื่อวัตถุตามรูปแบบ FALKO: Trip i -> Set M{i}, Line EB L{2i}, Line WB L{2i+1} */
   function linesOf(model) {
-    var out = [];
+    var out = [], nm = FALKO.core.expand.lineNames(model);
     model.trips.forEach(function (t, i) {
-      if (t.dir !== 'WB') out.push({ name: 'L' + (2 * i), trip: t, tripIdx: i, dir: 'EB', set: 'M' + i, order: 1 });
-      if (t.dir !== 'EB') out.push({ name: 'L' + (2 * i + 1), trip: t, tripIdx: i, dir: 'WB', set: 'M' + i, order: 2 });
+      if (nm[i].EB) out.push({ name: nm[i].EB, trip: t, tripIdx: i, dir: 'EB', set: nm[i].set, order: 1 });
+      if (nm[i].WB) out.push({ name: nm[i].WB, trip: t, tripIdx: i, dir: 'WB', set: nm[i].set, order: 2 });
     });
     return out;
   }
