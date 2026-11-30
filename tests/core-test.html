@@ -32,6 +32,12 @@
 <script src="../js/core/codeGen.js"></script>
 <script src="../js/data/topology.js"></script>
 <script src="../js/core/topology.js"></script>
+<script src="../js/data/speedProfile.js"></script>
+<script src="../js/data/layoutRef.js"></script>
+<script src="../js/core/speedProfile.js"></script>
+<script src="../js/core/zip.js"></script>
+<script src="../js/core/xlsx.js"></script>
+<script src="../js/core/exportPack.js"></script>
 <script>
   var out = document.getElementById('out'), results = [];
   function check(name, cond, info) {
@@ -113,6 +119,51 @@
   var Rl2 = FALKO.core.pipeline.generate('PLAN X\nTRIP A LINE NOPE\n  SLOT 07:00 08:00 EVERY 10:00\nEND\n');
   check('LINE ที่ไม่มีอยู่ -> error', Rl2.errors.some(function (e) { return /ไม่รู้จักสาย/.test(e.msg); }));
   check('upsertLineDef แทรกก่อน TRIP แรก', /LINEDEF R1 CITY PTH RPR\n\nTRIP A/.test(FALKO.core.codeEdit.upsertLineDef('PLAN X\nTRIP A\nEND', 'R1', 'LINEDEF R1 CITY PTH RPR')));
+  // ชนิดรถสร้างเอง
+  var Rt1 = FALKO.core.pipeline.generate(FALKO.data.presets[0].code.replace('TRAINTYPE city_line_130', 'TRAINTYPEDEF slow_test VMAX 100 CARS 4 TURN 30 ACCEL 0.9\nTRAINTYPE slow_test'));
+  var ebSlow = Rt1.runs.find(function (r) { return r.dir === 'EB' && r.dep === T.parseClock('04:30'); });
+  check('TRAINTYPEDEF: ชนิดรถช้ากว่า -> เวลาวิ่งนานขึ้น', Rt1.errors.filter(function (e) { return e.kind !== 'FLEET'; }).length === 0 && ebSlow && ebSlow.arr - ebSlow.dep > 1512 + 60, JSON.stringify(Rt1.errors) + ' ' + (ebSlow && (ebSlow.arr - ebSlow.dep)));
+  check('TRAINTYPEDEF RUNFACTOR กำหนดเอง', FALKO.data.runFactorFor({ vmaxMs: 10, runFactor: 1.2 }) === 1.2);
+  check('city_line_130 ตัวคูณ = 1 (ค่าอ้างอิงไม่เปลี่ยน)', Math.abs(FALKO.data.runFactorOf('city_line_130') - 1) < 1e-9);
+  var Rt2 = FALKO.core.pipeline.generate('PLAN X\nTRAINTYPE nope\nTRIP A\n SLOT 07:00 08:00 EVERY 10:00\nEND\n');
+  check('TRAINTYPE ที่ไม่มี -> error', Rt2.errors.some(function (e) { return /ไม่รู้จักชนิดรถ/.test(e.msg); }));
+
+  // Export ชุดไฟล์ .zip
+  var pack = FALKO.core.exportPack.build(R, {});
+  var names = pack.files.map(function (f) { return f.name; });
+  var need = ['3_CHW1510851215_130.FPL', '3_CHW1510851215_130.exp_fpl', '3_CHW1510851215_130.hst', '3_CHW1510851215_130.vicos500_fpl', '3_CHW1510851215_130.vicos500_stt',
+              '3_CHW1510851215_130.vicos500_sdt', '3_CHW1510851215_130.PFD', 'auftraege.3_CHW1510851215_130', 'auftraege_halte.3_CHW1510851215_130',
+              '3_CHW1510851215_130(1 Raw).xlsx', '3_CHW1510851215_130(3 By Services).xlsx', 'README.txt'];
+  check('Export มีไฟล์ครบเหมือนโฟลเดอร์ FALKO', need.every(function (n) { return names.indexOf(n) >= 0; }), names.join(', '));
+  var vf = pack.files.find(function (f) { return /vicos500_fpl$/.test(f.name); }).data.split('\n');
+  // ไฟล์จริงมีบรรทัด "100102 2 R 999 101 101 2 1 1 16200 16200 250101" (ขบวน EB ออก PTH 04:30)
+  // เลขขบวนของเราอาจต่างได้ (การจัดรถคนละลำดับ) จึงตรวจรูปแบบ + เวลา
+  check('vicos500_fpl: มีขบวน EB ออก PTH 16200 รูปแบบเดียวกับไฟล์จริง', vf.some(function (l) { return /^10\d{4} 2 R 999 101 101 2 1 1 16200 16200 (\d{6}|------)$/.test(l); }), vf.slice(0, 4).join(' | '));
+  check('vicos500_fpl: จำนวนบรรทัดใกล้ไฟล์จริง (1846)', Math.abs(+vf[0].split(' ')[2] - 1846) < 60, vf[0]);
+  check('vicos500_fpl: header นับบรรทัดถูก', +vf[0].split(' ')[2] === vf.filter(function (l) { return /^\d{6} /.test(l); }).length);
+  var zbytes = FALKO.core.exportPack.zip(pack), zl = FALKO.core.zip.list(zbytes);
+  check('zip: อ่านกลับได้ครบทุกไฟล์ + CRC ถูก', zl.length === pack.files.length && zl.every(function (e) { return FALKO.core.zip.crc32(e.data) === e.crc; }), zl.length + ' / ' + pack.files.length);
+  var xl = FALKO.core.zip.list(pack.files.find(function (f) { return /3 By Services/.test(f.name); }).data);
+  check('xlsx By Services มีชีต S1..S6', xl.filter(function (e) { return /worksheets\/sheet\d+\.xml$/.test(e.name); }).length === 6 && xl.some(function (e) { return e.name === 'xl/workbook.xml'; }));
+  // Speed Profile (ฟิสิกส์) เทียบเวลาวิ่ง vicos500_stt ของ FALKO
+  var SPx = FALKO.core.speedProfile, stc = FALKO.data.speedProfile.stations, codesP = ['PTH', 'RPR', 'MAS', 'RKH', 'HUM', 'BTC', 'LKB', 'SVB'];
+  var nodesP = { PTH: 101, RPR: 102, MAS: 2103, RKH: 104, HUM: 2105, BTC: 106, LKB: 107, SVB: 2108 }, worst = 0;
+  for (var pi = 1; pi < codesP.length; pi++) {
+    var ph = SPx.run(stc[codesP[pi - 1]], stc[codesP[pi]], 'EB', { stopFrom: codesP[pi - 1], stopTo: codesP[pi] }).time, ref = FALKO.data.runTimes[1][nodesP[codesP[pi - 1]] + '-' + nodesP[codesP[pi]]];
+    worst = Math.max(worst, Math.abs(ph - ref) / ref);
+  }
+  check('Speed Profile: เวลาวิ่งตามฟิสิกส์ต่างจาก FALKO ไม่เกิน 12% ทุกช่วง', worst < 0.12, (worst * 100).toFixed(1) + '%');
+  check('Speed Profile: VG ที่ 24+700 EB = 60 km/h (ตามตาราง)', SPx.limitAt(24700, 'EB', {}).lim === 60);
+  check('parseCh "24+900" = 24900 m', SPx.parseCh('24+900') === 24900 && SPx.parseCh('24.9') === 24900);
+  var Rtsr = FALKO.core.pipeline.generate(FALKO.data.presets[0].code + '\nTSR 24+900 25+500 30 EB NOTE test\n');
+  var ebT = Rtsr.runs.find(function (r) { return r.dir === 'EB' && r.dep === T.parseClock('04:30'); }), wbT = Rtsr.runs.find(function (r) { return r.dir === 'WB'; });
+  var wb0 = R.runs.find(function (r) { return r.dir === 'WB'; });
+  check('TSR 30 km/h EB 24+900-25+500 -> EB ช้าลง, WB เท่าเดิม', Rtsr.model.errors.length === 0 && ebT.arr - ebT.dep > 1512 + 20 && Math.abs((wbT.arr - wbT.dep) - (wb0.arr - wb0.dep)) < 1, (ebT.arr - ebT.dep) + ' / ' + (wbT.arr - wbT.dep));
+  // สัญญาณจากไฟล์ .geo แยกทิศ
+  var SGs = FALKO.core.topology.signals();
+  check('สัญญาณ 81 ตัว และสัญญาณทิศปกติบนรางหลักตรงกับทิศของราง', SGs.length === 81 && SGs.every(function (s) { return !(s.normal && (s.side === 'EB' || s.side === 'WB')) || s.dir === s.side; }),
+    SGs.filter(function (s) { return s.normal && (s.side === 'EB' || s.side === 'WB') && s.dir !== s.side; }).map(function (s) { return s.id; }).join(','));
+  check('ชื่อสัญญาณจากแบบ Visio จับคู่ได้อย่างน้อย 30 ตัว', SGs.filter(function (s) { return s.name; }).length >= 30, SGs.filter(function (s) { return s.name; }).length);
   check('setTopLevel แทรก FLEET หลัง PLAN', /PLAN X\nFLEET 9/.test(FALKO.core.codeEdit.setTopLevel('PLAN X\nTRIP A\nEND', 'FLEET', 9)));
   check('weekday: เลขขบวนรูปแบบ 10VVSS', /^10\d{4}$/.test(eb.trainId), eb.trainId);
 

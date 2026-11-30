@@ -71,6 +71,22 @@ f HW15101215_130_L10 L1 ... 11 17052 1 900 23352 ...
 รางหลัก: y=150000 = ทิศ EB, y=200000 = ทิศ WB ; ชานชาลา MAS_EXPRESS เป็นรางแยก, HUM_CITY เป็นลูปนอกรางหลัก,
 DP1 (depot) แยกออกจากรางหลักระหว่าง MAS กับ RKH ; ทั้งเส้น 1,332 node, 1,342 ขอบ, ประแจ 30 ตัว, สัญญาณ 81 ตัว
 
+### ทิศของสัญญาณใน .geo
+
+ระเบียน `connected <a> <b> signal <id> 3 <v> <v> 0 0 <flag> <ลำดับ>` : รถที่ผ่านสัญญาณวิ่งจาก node a ไป b
+(x ของ b มากกว่า a = ทิศ EB ไป SVB, น้อยกว่า = ทิศ WB ไป PTH)
+flag: `1` = ทิศปกติของรางนั้น, `-1` = ทิศสวน, `0` = ราง siding, `2` = สัญญาณปลายทาง (ใช้ได้สองทิศ)
+บนรางหลัก y=150000 (ราง EB) มีสัญญาณทิศ EB 12 ตัว + ทิศสวน 14 ตัว ; y=200000 (ราง WB) ทิศ WB 16 ตัว + ทิศสวน 12 ตัว
+
+## เอกสารประกอบแผนผัง (PDF ในโฟลเดอร์ Falko)
+
+| เอกสาร | ข้อมูลที่ใช้ |
+|---|---|
+| `Speed Profile.pdf` | ตาราง No./Start/End/Gradient/VG/Vy/Vz/Vmax_train ทุกช่วง chainage ของราง EB/WB (normal/opposite), siding MAS Express, HUM East/West, SVB East/West, ทางเข้า depot track 11/12, test track ; ความเร็วผ่านประแจทางเลี้ยว 50 km/h (T8141-T8144 = 40) |
+| `SIG0108_Specification ATP Speed Profile FALKO` | รถ: decel 0.7 m/s², jerk 0.75, ยาว 204 m, turn 20 s ; dwell city 30 s / ปลายทาง 180 s ; ระยะ/เวลาวิ่ง city line PTH-SVB 28,600 m |
+| `Visio-Overall System Layout (Thai 2007-08-09)` | ชื่อสัญญาณ F90xx-F94xx (เลขคี่ราง EB, เลขคู่ราง WB), H60xx, S70xx, ประแจ T80xx, chainage ; ข้อความหมุน 90° (Tm `0 4.08 -4.08 0 x y`) แนวยาวเส้นทาง = แกน y ของหน้า |
+| `SIG0101_C_Double Rail Track Layout` | ภาพเวกเตอร์ (ไม่มีข้อความให้ดึง) |
+
 ## vicos500_geo / .stationen แผนที่ node กับสถานี
 
 | node | สถานี |
@@ -102,6 +118,20 @@ DP1 (depot) แยกออกจากรางหลักระหว่า�
 มีค่าควบคุมการ regulation เช่น `regler_default_minimale_zugfolgezeit { 60 }` (headway ขั้นต่ำ 60 วินาที),
 `regler_schwellwert_verspaetungsregelung { 20 }` (เริ่มควบคุมความล่าช้าเมื่อเกิน 20 วินาที),
 และค่าการจำลอง `Animations-Parameter`, `Konstruktion+Simulation-Parameter` (ระบบอาณัติสัญญาณ LZB700)
+
+## ไฟล์ปฏิบัติการ / VICOS (สร้างได้จาก Timetable > Export .zip)
+
+| ไฟล์ | รูปแบบบรรทัด (ถอดจากไฟล์จริง) |
+|---|---|
+| `.hst` / `.bup` | `V 11` ; `f <line> <รถ> <รถ> 0 0 1 <ตู้> 1 <ชนิดรถ> <L0 / DP1->L0> SARL $ <ทิศ 0=EB 1=WB>` ; `h <สถานี> <ถึง> <ออก> <ชานชาลา> <ระยะจากจุดก่อน m> 1 $ <dwell>` |
+| `.vicos500_fpl` | หัว `<แผน> 1 <จำนวนบรรทัด>` ; `<เลขขบวน> 2 <R/E> 999 <node> <node ต้นทาง> <ทิศ 2=EB 1=WB> 1 <จอด 1/ผ่าน 0> <ถึง> <ออก หรือ -1> <ขบวนก่อน/ถัดไป หรือ ------>` |
+| `.vicos500_tso` | `<รถ> <ลำดับ> <node> <เวลา> <node> <เวลา>` (ความหมายยังไม่ยืนยัน) |
+| `.vicos500_snr` | `<เลขรถ> <ลำดับ>` |
+| `auftraege.*` | `<id> <รถ> <รถ> <line> <ชื่อ line> g_<ราง> g_<ราง> <ออก> <ถึง> <ยาว> <vmax m/s>  <กลับหัว> <กลับหัว> <ชนิดรถ> <ตู้> 1 1 <ชนิด> SARL 0 1 $ $ <ทิศ>` |
+| `auftraege_halte.*` | `<id> <รถ> <line> <line> <ชานชาลา> <ออก> <ปลายทาง 0/1> <ทิศ> <dwell> <ถึง> 0 1 $` |
+| `stoerungen.*` | `tuer_stoerung <ชื่อ> <เวลา> <รถ> <สถานี> <วินาที>` |
+
+ตัวอย่างที่ตรวจแล้ว: ระยะทางในคอลัมน์ `h` ที่เว็ปคำนวณจากแผนผังราง (RPR 828 m, MAS 2178 m, RKH 4225 m) ใกล้กับไฟล์จริง (802, 2232, 4184 m)
 
 ## Excel ที่ export ออกมา
 

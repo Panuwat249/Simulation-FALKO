@@ -42,7 +42,7 @@ FALKO.ui.dialogs.settings = (function () {
       row('Start Time [h:m:s]', input(first != null ? T.fmt(first) : '', { readonly: true })),
       row('End Time [h:m:s]', input(last != null ? T.fmt(last) : '', { readonly: true })),
       row('Generate Pull-Out/Pull-In Trips', D.segmented([{ value: 'NONE', label: 'none' }, { value: 'ALL', label: 'all' }], pio, function (v) { pio = v; }, 'Pull-Out/Pull-In')),
-      row('Default Train Type', D.segmented(Object.keys(FALKO.data.trainTypes).map(function (k) { return { value: k, label: k }; }), tt, function (v) { tt = v; }, 'Train Type')),
+      row('Default Train Type', D.segmented(Object.keys(FALKO.core.expand.allTrainTypes(m)).map(function (k) { return { value: k, label: k }; }), tt, function (v) { tt = v; }, 'Train Type')),
       row('Run Level (vicos500_stt)', D.segmented(['1', '2', '3', '4'].map(function (k) { return { value: k, label: k }; }), lv, function (v) { lv = v; }, 'Run level'), '1 = เวลาวิ่งตรงกับแผนจริง, 4 = เร็วที่สุด'),
       row('Runtime Reserve [%]', resI, 'เผื่อเวลาวิ่งเพิ่ม เช่น 5 = ช้าลง 5%'),
       row('Special Technical Turn Time [s]', turnI, 'เวลากลับหัวรถขั้นต่ำที่ปลายทาง (MINTURN)'),

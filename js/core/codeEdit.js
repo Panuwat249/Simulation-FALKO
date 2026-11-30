@@ -130,22 +130,26 @@ FALKO.core.codeEdit = (function () {
     }).join('\n');
   }
 
-  /* เพิ่ม/แทนบรรทัด LINEDEF <name> ... (วางก่อน TRIP แรก) */
-  function upsertLineDef(text, name, lineText) {
+  /* เพิ่ม/แทนบรรทัดคำสั่งที่มีชื่อ เช่น "LINEDEF R1 ..." หรือ "TRAINTYPEDEF city_new ..." (วางก่อน TRIP แรก) */
+  function upsertNamed(text, cmd, name, lineText, comment) {
     var lines = text.split(/\r?\n/), firstTrip = -1;
     for (var i = 0; i < lines.length; i++) {
       var tk = P.tokenize(lines[i]); if (!tk.length) continue;
       var c = tk[0].toUpperCase();
-      if (c === 'LINEDEF' && String(tk[1]).toUpperCase() === name.toUpperCase()) { lines[i] = lineText; return lines.join('\n'); }
+      if (c === cmd && String(tk[1]).toUpperCase() === name.toUpperCase()) { lines[i] = lineText; return lines.join('\n'); }
       if (c === 'TRIP' && firstTrip < 0) firstTrip = i;
     }
     if (firstTrip < 0) firstTrip = lines.length;
-    lines.splice(firstTrip, 0, '# Line ที่สร้างจากการลากเส้นทางบนราง (Timetable > Insert Line)', lineText, '');
-    return lines.join('\n');
+    lines.splice(firstTrip, 0, comment ? '# ' + comment : null, lineText, '');
+    return lines.filter(function (l) { return l !== null; }).join('\n');
   }
+  function removeNamed(text, cmd, name) {
+    return text.split(/\r?\n/).filter(function (l) { var tk = P.tokenize(l); return !(tk[0] && tk[0].toUpperCase() === cmd && String(tk[1]).toUpperCase() === name.toUpperCase()); }).join('\n');
+  }
+  function upsertLineDef(text, name, lineText) { return upsertNamed(text, 'LINEDEF', name, lineText, 'Line ที่สร้างจากการลากเส้นทางบนราง (Timetable > Insert Line)'); }
 
   function appendLine(text, line) { return text.replace(/\s*$/, '') + '\n' + line + '\n'; }
 
   return { setFrequency: setFrequency, setTopLevel: setTopLevel, findTrip: findTrip, replaceTrip: replaceTrip,
-           removeTrip: removeTrip, removeCommand: removeCommand, upsertLineDef: upsertLineDef, appendLine: appendLine, clk: clk, dur: dur };
+           removeTrip: removeTrip, removeCommand: removeCommand, upsertLineDef: upsertLineDef, upsertNamed: upsertNamed, removeNamed: removeNamed, appendLine: appendLine, clk: clk, dur: dur };
 })();

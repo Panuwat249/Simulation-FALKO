@@ -58,6 +58,20 @@ frequency.html : js/pages/frequency.js
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)
 - Line ของแผน: `FALKO.core.expand.lineDef(id, model)` / `allLines(model)` = สายมาตรฐาน (`data/runtimes.js`) + `model.lineDefs` (LINEDEF)
 
+## ข้อมูลอ้างอิงจากเอกสาร (Speed Profile / Visio / SIG0108)
+
+- `js/data/speedProfile.js` ตาราง VG ตาม chainage จาก `Speed Profile.pdf` (main EB/WB normal direction + siding MAS Express, HUM, SVB, depot 11/12),
+  chainage สถานี, ข้อมูลรถจาก SIG0108 (เบรก 0.7, ยาว 204 m), กราฟความเร่ง (.zug)
+- `js/core/speedProfile.js` `run()` จำลองเร่ง/เบรกตาม VG (ท้ายขบวนพ้นช่วงจำกัดก่อนเร่ง) ; `factor()` = เวลาฟิสิกส์ (รถ/TSR ปัจจุบัน) ÷ เวลาฟิสิกส์ (city_line_130 ไม่มี TSR)
+  -> `expand.buildRun` คูณเวลาวิ่ง vicos500_stt ด้วย factor รายช่วงสถานี (แผนจริงจึงไม่เปลี่ยน) ; `chainageToX()` แปลง chainage เป็นพิกัดแผนผัง (ยึดชานชาลา)
+- `js/data/layoutRef.js` ชื่อ + chainage ของสัญญาณ (H60xx, S70xx, F9xxx) และประแจ (T80xx) จาก `Visio-Overall System Layout(Thai 2007-08-09).pdf`
+  ดึงด้วย `tools/pdf-positions.ps1` (ตำแหน่งข้อความ) แล้วเทียบกับป้าย chainage ข้างเคียง ; คลาดเคลื่อนได้ ±30 m
+- `core/topology.signals()` สัญญาณ 81 ตัวจาก .geo (`signals: [id, a, b, flag]` ใน data/topology.js) ทิศ = a->b (x เพิ่ม = EB), flag 1 ปกติ / -1 สวน / 0 siding / 2 ปลายทาง ;
+  ตั้งชื่อด้วย layoutRef ที่ฝั่งเดียวกันใกล้สุด (H/S ภายใน 150 m, F ภายใน 60 m)
+- `ui/topoDraw.js` ซูม/เลื่อนเฉพาะแกน x (zx0..zx1) วาดใหม่ทุกครั้ง 1 หน่วย = 1 px ; ชั้นที่แสดงอยู่ใน `topoDraw.opts` (เมนู View)
+- `SIG0101_C_Double Rail Track Layout` เป็นภาพเวกเตอร์ไม่มีข้อความ ใช้ดูประกอบเท่านั้น
+- เครื่องมือดึงข้อความ PDF: `tools/pdf-text.ps1` (ตาราง), `tools/pdf-positions.ps1` (ข้อความ + ตำแหน่ง) ไม่ต้องติดตั้งอะไร
+
 ## โครงสร้างข้อมูลหลัก
 
 ```js
@@ -95,6 +109,8 @@ sim.actual[trainId] = { stops:[{st,arr,dep}], delayEnd, delayStart }
 | กฎตรวจ conflict | `js/core/operational.js` |
 | แบบจำลองความล่าช้า | `js/core/simulation.js` |
 | แก้โค้ดอัตโนมัติ (ตั้งความถี่, แทน TRIP, ตั้ง FLEET) | `js/core/codeEdit.js`, `js/core/codeGen.js` |
+| ชนิดรถ (มาตรฐาน + TRAINTYPEDEF) | `js/data/trainTypes.js` (`runFactorFor`), `FALKO.core.expand.trainType(model)`, UI `js/ui/dialogs/trainTypes.js` |
+| Export ชุดไฟล์ .zip (FPL, hst, vicos500_*, auftraege, Excel ...) | `js/core/exportPack.js` (สร้างเนื้อหา), `js/core/zip.js`, `js/core/xlsx.js` (ไม่ใช้ library), UI ใน `js/ui/dialogs/files.js` |
 | import/export ไฟล์ FALKO .FPL | `js/core/fpl.js` (รูปแบบไฟล์ดู `docs/FALKO_FILE_FORMATS.md`) |
 | สี/ฟอนต์/ระยะ/รัศมีขอบมน | `css/tokens.css` เท่านั้น (ใน canvas/SVG ใช้ `FALKO.ui.dom.cssVar()` หรือ `var(--...)`) |
 

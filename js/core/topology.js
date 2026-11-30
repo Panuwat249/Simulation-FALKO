@@ -156,6 +156,55 @@ FALKO.core.topology = (function () {
     return { node: best, dist: bd };
   }
 
-  return { build: build, shortest: shortest, platformsOnPath: platformsOnPath, routeThrough: routeThrough, pointAlong: pointAlong,
+  /* ฝั่งของราง จากพิกัด y: รางหลัก EB = 150000, WB = 200000 */
+  function sideOfY(y) { return y === 150000 ? 'EB' : y === 200000 ? 'WB' : y < 150000 ? 'N' : y > 200000 ? 'S' : 'M'; }
+
+  /*
+   * สัญญาณจากไฟล์ .geo พร้อมทิศที่ควบคุม (EB / WB), ปกติหรือสวนทาง, chainage และชื่อจากแบบ Visio
+   * -> [{ id, node, toNode, dir:'EB'|'WB', normal:bool, side, ch, name }]
+   */
+  var sigCache = null;
+  function signals() {
+    if (sigCache) return sigCache;
+    var g = build(), N = g.nodes, SPc = FALKO.core.speedProfile, ref = (FALKO.data.layoutRef && FALKO.data.layoutRef.signals) || [];
+    var used = {};
+    var list = (FALKO.data.topology.signals || []).map(function (s) {
+      var a = N[s[1]], b = N[s[2]], dir = b[0] >= a[0] ? 'EB' : 'WB', side = sideOfY(a[1]);
+      var ch = SPc ? SPc.xToChainage(a[0]) : null;
+      // flag: 1 = ทิศปกติของราง, -1 = ทิศสวน, 0 = siding, 2 = สัญญาณบริเวณปลายทาง (ใช้ได้ทั้งสองทิศ) -> ปกติเมื่อทิศตรงกับราง
+      var normal = s[3] === 1 || s[3] === 0 || (s[3] === 2 && (side !== 'EB' && side !== 'WB' || dir === side));
+      return { id: s[0], node: s[1], toNode: s[2], dir: dir, normal: normal, flag: s[3], side: side, ch: ch, name: null };
+    });
+    // ตั้งชื่อ: สัญญาณหลัก (H/S) ฝั่งเดียวกันที่ใกล้ที่สุดภายใน 150 m ก่อน แล้วค่อยป้าย block F ภายใน 60 m
+    [['^[HS]', 150], ['^F', 60]].forEach(function (rule) {
+      var re = new RegExp(rule[0]);
+      list.forEach(function (s) {
+        if (s.name || s.ch == null) return;
+        var best = null, bd = rule[1];
+        ref.forEach(function (r) {
+          if (!re.test(r[0]) || used[r[0]] || r[2] !== s.side) return;
+          var d = Math.abs(r[1] - s.ch); if (d < bd) { bd = d; best = r; }
+        });
+        if (best) { s.name = best[0]; used[best[0]] = 1; }
+      });
+    });
+    sigCache = list;
+    return list;
+  }
+  /* ประแจ: [{ id, node, ch, side, name }] */
+  var ptCache = null;
+  function points() {
+    if (ptCache) return ptCache;
+    var g = build(), N = g.nodes, SPc = FALKO.core.speedProfile, ref = (FALKO.data.layoutRef && FALKO.data.layoutRef.points) || [], used = {};
+    ptCache = g.switches.map(function (w) {
+      var p = N[w[1]], ch = SPc ? SPc.xToChainage(p[0]) : null, best = null, bd = 150;
+      ref.forEach(function (r) { if (used[r[0]] || ch == null) return; var d = Math.abs(r[1] - ch); if (d < bd) { bd = d; best = r; } });
+      if (best) used[best[0]] = 1;
+      return { id: w[0], node: w[1], ch: ch, side: sideOfY(p[1]), name: best ? best[0] : 'W' + w[0] };
+    });
+    return ptCache;
+  }
+
+  return { build: build, shortest: shortest, signals: signals, points: points, sideOfY: sideOfY, platformsOnPath: platformsOnPath, routeThrough: routeThrough, pointAlong: pointAlong,
            nearestNode: nearestNode, platformName: platformName, linePlatforms: linePlatforms, stationOfPlatform: stationOfPlatform };
 })();

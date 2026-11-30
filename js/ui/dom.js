@@ -85,6 +85,13 @@ FALKO.ui.dom = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
+  function downloadBytes(filename, bytes, mime) {
+    var blob = new Blob([bytes], { type: mime || 'application/octet-stream' });
+    var a = h('a', { href: URL.createObjectURL(blob), download: filename });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
   function copy(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { toast('คัดลอกแล้ว'); });
     var ta = h('textarea', {}); ta.value = text; document.body.appendChild(ta); ta.select();
@@ -108,5 +115,5 @@ FALKO.ui.dom = (function () {
   }
 
   return { $: $, h: h, icon: icon, esc: esc, setupTabs: setupTabs, segmented: segmented, toast: toast,
-           download: download, copy: copy, vehicleStyle: vehicleStyle, cssVar: cssVar, msgItem: msgItem };
+           download: download, downloadBytes: downloadBytes, copy: copy, vehicleStyle: vehicleStyle, cssVar: cssVar, msgItem: msgItem };
 })();

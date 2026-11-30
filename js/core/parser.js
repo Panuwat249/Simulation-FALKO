@@ -31,6 +31,8 @@ FALKO.core.parser = (function () {
       recovery: 0,            // วินาทีที่ลดเวลาจอดได้ต่อสถานีเมื่อรถล่าช้า (การจำลอง)
       pullInOut: 'ALL',       // ALL = สร้างเที่ยวเข้า/ออก depot, NONE = ไม่สร้าง
       lineDefs: {},           // Line ที่ผู้ใช้สร้างเอง (LINEDEF) เพิ่มจาก FALKO.data.lines
+      trainTypeDefs: {},      // ชนิดรถที่ผู้ใช้สร้างเอง (TRAINTYPEDEF) เพิ่มจาก FALKO.data.trainTypes
+      tsrs: [],               // Temporary Speed Restriction [{from, to (m), speed km/h, dir, note}]
       trips: [],
       delays: [],
       errors: [],
@@ -159,8 +161,27 @@ FALKO.core.parser = (function () {
       switch (cmd) {
         case 'PLAN': M.plan = tk.slice(1).join('_') || 'UNTITLED'; return;
         case 'TRAINTYPE':
-          if (!FALKO.data.trainTypes[tk[1]]) { err(n, 'ไม่รู้จักชนิดรถ "' + tk[1] + '" (มี ' + Object.keys(FALKO.data.trainTypes).join(', ') + ')'); return; }
-          M.trainType = tk[1]; return;
+          // ตรวจตอนจบไฟล์ (เพราะ TRAINTYPEDEF อาจอยู่ทีหลัง)
+          if (!tk[1]) { err(n, 'TRAINTYPE ต้องมีชื่อชนิดรถ'); return; }
+          M.trainType = tk[1]; M.trainTypeSrc = n; return;
+        case 'TRAINTYPEDEF': {
+          // TRAINTYPEDEF <ชื่อ> VMAX <km/h> [CARS n] [LENGTH m] [CAPACITY n] [TURN s] [ACCEL m/s2] [DECEL m/s2] [RUNFACTOR x]
+          // = ชนิดรถที่สร้างเอง (เทียบไฟล์ .zug ของ FALKO)
+          var tn = tk[1];
+          if (!tn || !/^[A-Za-z][A-Za-z0-9_]*$/.test(tn)) { err(n, 'TRAINTYPEDEF ต้องมีชื่อ (อังกฤษ/ตัวเลข/_) เช่น TRAINTYPEDEF city_new VMAX 120'); return; }
+          if (FALKO.data.trainTypes[tn]) { err(n, 'ชื่อ ' + tn + ' ซ้ำกับชนิดรถมาตรฐาน (.zug) ตั้งชื่อใหม่'); return; }
+          var o = readOpts(tk, 2), num = function (k, lo, hi) { if (o[k] == null) return null; var v = parseFloat(o[k]); if (isNaN(v) || v < lo || v > hi) { err(n, 'TRAINTYPEDEF ' + k + ' ต้องอยู่ระหว่าง ' + lo + ' - ' + hi); return NaN; } return v; };
+          var vmax = num('VMAX', 20, 400);
+          if (vmax == null) { err(n, 'TRAINTYPEDEF ต้องมี VMAX (km/h)'); return; }
+          var td = { vmaxMs: vmax / 3.6, cars: num('CARS', 1, 20), lengthM: num('LENGTH', 10, 1000), capacity: num('CAPACITY', 1, 10000), turnSec: num('TURN', 0, 3600),
+                     accel: num('ACCEL', 0.1, 3), decel: num('DECEL', 0.1, 3), runFactor: num('RUNFACTOR', 0.5, 3), custom: true, srcLine: n };
+          if (Object.keys(td).some(function (k) { return typeof td[k] === 'number' && isNaN(td[k]); })) return;
+          var dflt = FALKO.data.trainTypes.city_line_130;
+          ['cars', 'lengthM', 'capacity', 'turnSec'].forEach(function (k) { if (td[k] == null) td[k] = dflt[k]; });
+          if (td.accel == null) td.accel = FALKO.data.refAccel; if (td.decel == null) td.decel = FALKO.data.refDecel;
+          M.trainTypeDefs[tn] = td;
+          return;
+        }
         case 'FLEET': {
           var f = parseInt(tk[1], 10);
           if (!(f > 0)) { err(n, 'FLEET ต้องเป็นจำนวนเต็มบวก'); return; }
@@ -209,6 +230,20 @@ FALKO.core.parser = (function () {
           M.lineDefs[nm] = { name: 'Line ' + nm + ' (' + stops[0] + '-' + stops[stops.length - 1] + ')', stops: stops, nodeType: typ === 'EXPRESS' ? 'express' : 'city', color: color, custom: true, srcLine: n };
           return;
         }
+        case 'TSR': {
+          // TSR <chainage จาก> <chainage ถึง> <km/h> [EB|WB|BOTH] [NOTE ข้อความ...]
+          // = Temporary Speed Restriction (Slow speed section ใน FALKO) chainage เขียน 24+900 หรือ 24.9 (กม.) หรือ 24900 (ม.)
+          if (tk.length < 4) { err(n, 'TSR ต้องมี: จาก ถึง ความเร็ว เช่น TSR 24+900 25+500 60 EB'); return; }
+          var SPc = FALKO.core.speedProfile, pc = function (v) { return SPc ? SPc.parseCh(v) : parseFloat(v); };
+          var a0 = pc(tk[1]), a1 = pc(tk[2]), spd = parseFloat(tk[3]);
+          if (isNaN(a0) || isNaN(a1)) { err(n, 'TSR chainage อ่านไม่ได้ (ใช้ 24+900 หรือ 24.9 หรือ 24900)'); return; }
+          if (!(spd >= 5 && spd <= 160)) { err(n, 'TSR ความเร็วต้องอยู่ระหว่าง 5 - 160 km/h'); return; }
+          var rest = tk.slice(4), tdir = 'BOTH';
+          if (rest[0] && /^(EB|WB|BOTH)$/i.test(rest[0])) { tdir = rest.shift().toUpperCase(); }
+          if (rest[0] && rest[0].toUpperCase() === 'NOTE') rest.shift();
+          M.tsrs.push({ from: Math.min(a0, a1), to: Math.max(a0, a1), speed: spd, dir: tdir, note: rest.join(' '), srcLine: n });
+          return;
+        }
         case 'PULLINOUT': {
           // = Settings/Construction "Generate Pull-Out/Pull-In Trips" (all / none)
           var pv = String(tk[1] || '').toUpperCase();
@@ -252,6 +287,10 @@ FALKO.core.parser = (function () {
     if (trip) { err(trip.srcLine, 'TRIP ' + trip.name + ' ไม่มี END ปิดท้าย'); M.trips.push(trip); }
     if (!M.trips.length && !M.errors.length) M.errors.push({ line: 0, msg: 'ยังไม่มี TRIP เลย อย่างน้อยต้องมี 1 บล็อก TRIP ... END' });
 
+    if (!FALKO.data.trainTypes[M.trainType] && !M.trainTypeDefs[M.trainType]) {
+      M.errors.push({ line: M.trainTypeSrc || 0, msg: 'ไม่รู้จักชนิดรถ "' + M.trainType + '" (มี ' + Object.keys(FALKO.data.trainTypes).concat(Object.keys(M.trainTypeDefs)).join(', ') + ')' });
+      M.trainType = FALKO.data.defaultTrainType;
+    }
     M.trips.forEach(function (t) {
       if (!FALKO.data.lines[t.line] && !M.lineDefs[t.line]) {
         M.errors.push({ line: t.lineSrc || t.srcLine, msg: 'ไม่รู้จักสาย "' + t.line + '" (มี ' + Object.keys(FALKO.data.lines).concat(Object.keys(M.lineDefs)).join(', ') + ')' });

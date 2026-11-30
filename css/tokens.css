@@ -81,6 +81,9 @@
   --c-node-set: #1a9e3a;          /* Line set สีเขียว */
   --c-node-trip: #1f4fd1;
   --c-node-off: #9a9a9a;
+  /* สัญญาณตามทิศที่ควบคุม: EB (PTH -> SVB) / WB (SVB -> PTH) */
+  --c-sig-eb: #1f6feb;
+  --c-sig-wb: #d9480f;
 }
 
 /* ธีมมืด: ใช้เฉพาะเมื่อผู้ใช้กดปุ่มสลับธีมเอง (ค่าเริ่มต้นเป็นธีมสว่างเสมอ ไม่ตามธีมของระบบ) */
@@ -94,4 +97,5 @@
   --c-actual: #e66767;
   --c-desk: #0b0d10; --c-titlebar-1: #183d75; --c-titlebar-2: #2a5ea8; --c-chrome: #1c1d20; --c-chrome-2: #26272b; --c-canvas: #141416;
   --c-station: #6f9cff; --c-track: #b9b9b9; --c-signal: #ff5a5f; --c-node-set: #3cc35c; --c-node-trip: #6f9cff; --c-node-off: #6a6a6a;
+  --c-sig-eb: #5b9bff; --c-sig-wb: #ff8a4c;
 }

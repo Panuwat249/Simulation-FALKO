@@ -16,10 +16,12 @@
 | Input: Line | Stops / modify Times | `DWELL สถานี วินาที EB\|WB` |
 | Input: Set | Ser. Gap | `OFFSET m:s` |
 | Input: Vehicles | Train Type, Numbers `11-16` | `TRAINTYPE ...`, `FLEET 6` |
+| Train Type > Insert Train Type (.zug) | ความเร็ว, ตู้, ความยาว, ความจุ, กลับหัว, เร่ง, เบรก | `TRAINTYPEDEF city_fast VMAX 160 CARS 6 ...` |
 | Input: Depot | Capacity, Minimum Dwell Time | `DEPOT DP1 CAPACITY n`, `IDLE m:s` |
 | Settings > Construction | Pull-Out/Pull-In, Runtime Reserve, Turn Time | `PULLINOUT`, `RUNFACTOR`, `MINTURN`, `RUNLEVEL` |
 | Settings > Operational Planning | Min/Max headway | `MINHEADWAY`, `MAXHEADWAY` |
 | Simulation > Insert Initial Delay | ขบวน, สถานี, เวลา | `DELAY EB 07:30 RKH 4:00` |
+| Simulation > Speed Restrictions (Slow speed sections) | ช่วง chainage, ความเร็ว, ทิศ | `TSR 24+900 25+500 60 EB` |
 
 ## กติกาทั่วไป
 
@@ -61,7 +63,9 @@ DELAY ...          (ไม่บังคับ, ใช้ตอนจำลอ�
 | `IDLE t` | 40:00 | รถว่างที่ปลายทางนานเกินนี้จะถูกส่งเข้า depot |
 | `PASSBONUS t` | 20 | วินาทีที่ประหยัดได้เมื่อวิ่งผ่านสถานีโดยไม่จอด (สาย Express) |
 | `RECOVERY t` | 0 | ตอนจำลอง: รถล่าช้าลดเวลาจอดได้สถานีละเท่านี้ |
+| `TRAINTYPEDEF ชื่อ VMAX km/h [CARS n] [LENGTH m] [CAPACITY n] [TURN s] [ACCEL m/s²] [DECEL m/s²] [RUNFACTOR x]` | - | ชนิดรถที่สร้างเอง (Train Type > Insert Train Type) ใช้ด้วย `TRAINTYPE ชื่อ` ; ตัวคูณเวลาวิ่งคำนวณจาก VMAX/ACCEL/DECEL เทียบ city_line_130 หรือกำหนดตรงด้วย RUNFACTOR |
 | `LINEDEF ชื่อ CITY\|EXPRESS สถานี1 สถานี2 ... [COLOR #hex]` | - | Line ที่สร้างจากการคลิกบนราง (Timetable > Insert Line) สถานีที่ระบุ = จอด, สถานีในช่วงที่ไม่ระบุ = วิ่งผ่าน ; ใช้ใน `TRIP ... LINE ชื่อ` |
+| `TSR จาก ถึง km/h [EB\|WB\|BOTH] [NOTE ข้อความ]` | - | Temporary Speed Restriction ตาม chainage (`24+900`, `24.9` กม. หรือ `24900` ม.) ; เวลาวิ่งช่วงนั้นคำนวณใหม่ตาม Speed Profile + ความเร่ง/เบรกของรถ ; แสดงกรอบแดงบนแผนผัง |
 | `PULLINOUT ALL\|NONE` | ALL | สร้างเที่ยว Pull-Out/Pull-In เข้าออก depot หรือไม่ (= Settings > Construction > Generate Pull-Out/Pull-In Trips) |
 
 ## บล็อก TRIP (= Trip ใน FALKO)

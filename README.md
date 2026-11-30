@@ -36,6 +36,17 @@
 | Window | Track Topology, Track Topology + Timetable, Time Distance Diagram, Animation, Delay Curve, Timetable Script |
 | Help | คู่มือโค้ดแผน (F1), About |
 
+**แผนผังรางละเอียด (เอกสารประกอบ):** วาดจาก `ARL_Mainline.geo` + ข้อมูลจาก `Visio-Overall System Layout`, `Speed Profile.pdf`, `SIG0108`
+- ไม้บรรทัด chainage ด้านบน (Starting point CH. 0+000 ... Ending point CH. 28+810.823) และ CH ของทุกสถานี (PTH 0+179.000, RPR 0+982.144, MAS 3+214.642, RKH 7+398.908, HUM 12+304.946, BTC 17+266.618, LKB 23+498.369, SVB 28+647.646)
+- **สัญญาณแยกตามทิศ**: สีน้ำเงิน ▶ = ทิศ EB (PTH → SVB) วางเหนือราง EB, สีส้ม ◀ = ทิศ WB (SVB → PTH) วางใต้ราง WB, ไฟกลวง = สัญญาณทิศสวน ; ชื่อ H60xx/F9xxx จากแบบ Visio ; ป้าย "EB ▶" / "◀ WB" บนรางหลัก
+- ประแจ T80xx, ป้าย block LZB F9xxx (เมื่อซูม), แถบความเร็วจำกัดจาก Speed Profile, กรอบ TSR สีแดง
+- ปุ่ม "ซูมไปที่" สถานี/Depot ; ซูมเฉพาะแนวยาวแบบ FALKO (รางทั้งสองทิศอยู่ในจอเสมอ) ; เปิด/ปิดแต่ละชั้นได้ที่เมนู View
+
+**Speed Profile (สมจริง):** เวลาวิ่งคำนวณด้วยฟิสิกส์ตาม VG ทุกช่วง chainage (รวม siding HUM/SVB/MAS Express และทางเข้า depot), ความเร่งตามกราฟ, เบรก 0.7 m/s², ความยาวขบวน 204 m
+แผนจริงยังได้เวลาเดิมทุกวินาที (ใช้เวลา FALKO × อัตราส่วนจากฟิสิกส์) แต่เมื่อเปลี่ยนชนิดรถหรือใส่ TSR เวลาจะเปลี่ยนตามจริง
+- Window > **Speed Distance Diagram**: กราฟความเร็ว-ระยะทางแบบ FALKO (เขียว = ความเร็วจำกัด, ดำ = ความเร็วรถ, แดง = TSR) + ตารางเวลาวิ่งเทียบ FALKO
+- Simulation > **Speed Restrictions (TSR)**: เพิ่ม/ลบ TSR ตาม chainage (เช่น 24+900 - 25+500 60 km/h)
+
 **แผนผังรางจริง:** หน้าต่าง Track Topology / Track Topology + Timetable / Animation วาดจากไฟล์ของ FALKO
 `ARL_Mainline.geo` โดยตรง (ราง ประแจ 30 ตัว ทางข้าม สัญญาณ 81 ตัว ชานชาลา ลูป HUM ชานชาลา Express ที่ MAS และทางเข้า depot DP1)
 ล้อเมาส์ = ซูม, ลาก = เลื่อน, View > Show Full Window = ดูทั้งเส้น
@@ -48,6 +59,16 @@
 
 **Time Distance Diagram:** สลับแกนได้ (ปุ่มบน toolbar, View > สลับแกน หรือปุ่มในหน้าต่าง)
 เวลาแนวตั้งแบบ FALKO หรือเวลาแนวนอน และตั้งช่วงเวลา / ช่วงสถานีได้ที่ View > ตั้งค่าแกน
+
+**ชนิดรถ (Train Type):** เมนู Train Type > List of Train Types แสดงชนิดรถทั้งหมดพร้อมเวลาวิ่ง PTH-SVB โดยประมาณ
+กด "เพิ่มชนิดรถใหม่" หรือ "คัดลอก" จากชนิดมาตรฐาน แล้วกำหนดความเร็วสูงสุด จำนวนตู้ ความยาว ความจุ เวลากลับหัว
+ความเร่ง ความหน่วงเบรก (หรือกำหนดตัวคูณเวลาวิ่งเอง) ระบบแสดงทันทีว่าเวลาวิ่งเปลี่ยนไปเท่าไร (บันทึกเป็น `TRAINTYPEDEF`)
+
+**Export ทั้งชุด (.zip):** เมนู Timetable > Export เลือกไฟล์ได้ทีละไฟล์หรือทั้งหมด แล้วดาวน์โหลดเป็น `<แผน>.zip`
+ข้างในเป็นโฟลเดอร์รูปแบบเดียวกับ `แผนปัจจุบัน/CHW1510851215_130`:
+`.FPL`, `.exp_fpl`, `.hst`/`.bup`, `.PFD`/`.exp_pfd`, `.par`, `.vicos500_fpl/_stt/_sdt/_tso/_snr`, `auftraege*`, `stoerungen`,
+`zugdaten/*.zug`, Excel `(1 Raw)`, `(2 By Destinations)`, `(3 By Services)`, `(5 For PR-AERA1)` และ `README.txt` อธิบายทุกไฟล์
+(ถ้ากด F6 จำลองแล้ว เลือกได้ว่าจะใช้เวลา Operative หรือ Simulated) ; ไฟล์ `*_intervalle` และ `sim_to_gr` ไม่ได้สร้าง เพราะต้องใช้แบบจำลองอาณัติสัญญาณจริง
 
 **แก้ตารางแบบ FALKO:** Window > Track Topology + Timetable แล้ว **ดับเบิลคลิกวัตถุ** ในกราฟ
 (Lines / Sets / Trips / Circulations / Vehicles / Depots) จะเปิดหน้าต่าง `Input: ...` แบบเดียวกับ FALKO

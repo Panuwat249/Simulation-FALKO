@@ -17,6 +17,7 @@
     tdd: { mod: V.tdd, label: 'Time Distance Diagram', icon: 'tdd' },
     anim: { mod: V.animation, label: 'Animation', icon: 'anim' },
     delay: { mod: V.delay, label: 'Delay Curve', icon: 'delay' },
+    sdd: { mod: V.speedDist, label: 'Speed Distance Diagram', icon: 'sdd' },
     script: { mod: V.script, label: 'Timetable Script (โค้ดแผน)', icon: 'script' }
   };
 
@@ -98,6 +99,7 @@
 
   /* ================= การแสดงผล ================= */
   function renderViews() {
+    FALKO.ui.topoDraw.setTsrs(S.R && S.R.model ? S.R.model.tsrs : []);
     Object.keys(VIEWS).forEach(function (id) {
       var mod = VIEWS[id].mod;
       if (mod === V.topology && id === 'topo') return;     // topology.render วาดทั้ง 2 view แล้ว
@@ -201,12 +203,16 @@
       UI.dialog.open({ title: 'Help: คู่มือโค้ดแผน', width: '860px', body: box, buttons: [{ label: 'OK', primary: true }] });
     },
     insertDelay: function () { DL.inputs.initialDelay(); },
+    tsr: function () { DL.tsr.open(); },
     frequency: function () { FALKO.ui.store.setCode(UI.editor.getValue()); location.href = 'frequency.html'; }
   };
 
   /* ================= เมนู 12 เมนูแบบ FALKO ================= */
   function noTdd() { return S.view !== 'tdd'; }
-  function noZoom() { return S.view === 'script' || S.view === 'delay'; }
+  function noZoom() { return S.view === 'script' || S.view === 'delay' || S.view === 'sdd'; }
+  function topoOpt(key, label) {
+    return { label: label, checked: function () { return !!FALKO.ui.topoDraw.opts[key]; }, action: function () { FALKO.ui.topoDraw.setOpt(key, !FALKO.ui.topoDraw.opts[key]); } };
+  }
   function noSel() { return !selectedTrip(); }
   function viewItem(id, sc) { return { label: VIEWS[id].label, shortcut: sc, checked: function () { return S.view === id; }, action: function () { setView(id); } }; }
   var MENUS = [
@@ -237,6 +243,14 @@
       { label: 'Zoom Window', disabled: noZoom, action: ACTIONS.zin },
       { label: 'Unzoom Window', disabled: noZoom, action: ACTIONS.zout },
       { sep: true },
+      { group: 'แผนผังราง (Track Topology / Animation)' },
+      topoOpt('signals', 'สัญญาณ (สีน้ำเงิน = EB, สีส้ม = WB)'),
+      topoOpt('names', 'ชื่อสัญญาณ / ประแจ (เมื่อซูม)'),
+      topoOpt('blocks', 'ป้าย block LZB F9xxx (เมื่อซูม)'),
+      topoOpt('points', 'ประแจ T80xx'),
+      topoOpt('speed', 'ช่วงความเร็วจำกัด (Speed Profile)'),
+      topoOpt('tsr', 'กรอบ TSR'),
+      { sep: true },
       { group: 'Time Distance Diagram' },
       { label: 'สลับแกน (เวลาแนวตั้ง / แนวนอน)', disabled: noTdd, checked: function () { return V.tdd.getOrient() === 'h'; }, action: ACTIONS.swapAxes },
       { label: 'ตั้งค่าแกน...', disabled: noTdd, action: function () { V.tdd.axisDialog(); } },
@@ -252,6 +266,8 @@
     ] },
     { label: 'Train Type', items: [
       { label: 'List of Train Types...', action: trainTypeList },
+      { label: 'Insert Train Type...', action: function () { DL.trainTypes.edit(null); } },
+      { label: 'Edit Current Train Type...', action: function () { var m = S.R && S.R.model; if (m && m.trainTypeDefs[m.trainType]) DL.trainTypes.edit(m.trainType); else DL.trainTypes.edit(null, m ? m.trainType : null); } },
       { label: 'Vehicles of Timetable (FZ1)...', action: function () { DL.inputs.vehicles(); } }
     ] },
     { label: 'Timetable', items: [
@@ -278,6 +294,7 @@
       { label: 'Reset (show operative)', disabled: function () { return !S.simulated; }, action: stopSimulation },
       { sep: true },
       { label: 'Insert Initial Delay...', action: ACTIONS.insertDelay },
+      { label: 'Speed Restrictions (TSR)...', action: function () { DL.tsr.open(); } },
       { label: 'List of Disturbances...', action: function () { DL.lists.disturbances(); } }
     ] },
     { label: 'List', items: [
@@ -299,7 +316,7 @@
       { label: 'สลับธีมสว่าง / มืด', action: toggleTheme }
     ] },
     { label: 'Window', items: [
-      viewItem('topo'), viewItem('topofpl'), viewItem('tdd'), viewItem('anim'), viewItem('delay'), { sep: true }, viewItem('script')
+      viewItem('topo'), viewItem('topofpl'), viewItem('tdd'), viewItem('sdd'), viewItem('anim'), viewItem('delay'), { sep: true }, viewItem('script')
     ] },
     { label: 'Help', items: [
       { label: 'คู่มือโค้ดแผน', shortcut: 'F1', action: ACTIONS.reference },
@@ -309,7 +326,7 @@
   ];
 
   var TOOLS = [
-    ['topo', 'topofpl', 'tdd', 'anim', 'delay', 'script'].map(function (id) {
+    ['topo', 'topofpl', 'tdd', 'sdd', 'anim', 'delay', 'script'].map(function (id) {
       return { id: 'v-' + id, icon: VIEWS[id].icon, tip: 'Show ' + VIEWS[id].label + ': Window/' + VIEWS[id].label, action: function () { setView(id); }, pressed: function () { return S.view === id; } };
     }),
     [{ id: 'gen', icon: 'gen', hot: true, tip: 'Generate operative Timetable (F5): Construction/Generate operative Timetable', action: ACTIONS.generate },
@@ -336,16 +353,7 @@
       D.h('thead', {}, [D.h('tr', {}, ['Station', 'ชื่อ', 'km (ประมาณ)', 'Node city / express', 'Station tracks'].map(function (x, i) { return D.h('th', { class: i === 1 || i === 4 ? 'left' : '', text: x }); }))]),
       D.h('tbody', {}, rows)])]), buttons: [{ label: 'OK', primary: true }] });
   }
-  function trainTypeList() {
-    var cur = S.R && S.R.model ? S.R.model.trainType : '';
-    var rows = Object.keys(FALKO.data.trainTypes).map(function (k) {
-      var t = FALKO.data.trainTypes[k];
-      return D.h('tr', {}, [D.h('td', {}, [k === cur ? D.h('b', { text: k + ' (ใช้อยู่)' }) : k]), D.h('td', { text: Math.round(t.vmaxMs * 3.6) }), D.h('td', { text: t.cars }), D.h('td', { text: t.lengthM }), D.h('td', { text: t.capacity }), D.h('td', { text: t.turnSec }), D.h('td', { text: FALKO.data.runFactorOf(k).toFixed(3) })]);
-    });
-    UI.dialog.open({ title: 'Train Types (.zug)', width: '760px', body: D.h('div', { class: 'table-wrap' }, [D.h('table', { class: 'data' }, [
-      D.h('thead', {}, [D.h('tr', {}, ['Train Type', 'Vmax km/h', 'ตู้', 'ยาว m', 'ความจุ', 'Turn s', 'ตัวคูณเวลาวิ่ง'].map(function (x) { return D.h('th', { text: x }); }))]),
-      D.h('tbody', {}, rows)])]), buttons: [{ label: 'OK', primary: true }] });
-  }
+  function trainTypeList() { DL.trainTypes.list(); }
   function about() {
     UI.dialog.message('info', 'About FALKO Simulation', 'เว็ปจำลองขั้นตอนของโปรแกรม FALKO (Siemens) สำหรับ Airport Rail Link: Timetable > Construction (Expand, Vehicle Scheduling, Operational Planning, Routing) > Simulation ใช้ข้อมูลเวลาวิ่งจาก vicos500_stt และแผนจริงในโฟลเดอร์ แผนปัจจุบัน ผลลัพธ์ใช้ประกอบการวางแผน ตารางจริงต้องสร้างใน FALKO ก่อน export เข้า VICOS OC 501');
   }
@@ -385,7 +393,7 @@
       if (mod === V.topology && id === 'topo') return;
       mod.mount(D.$('view-' + id), api);
     });
-    ['inputs', 'settings', 'lists', 'files'].forEach(function (k) { DL[k].init(api); });
+    ['inputs', 'settings', 'lists', 'files', 'trainTypes', 'tsr'].forEach(function (k) { DL[k].init(api); });
     D.$('themeBtn').addEventListener('click', toggleTheme);
     D.$('freqLink').addEventListener('click', function () { FALKO.ui.store.setCode(UI.editor.getValue()); });
 

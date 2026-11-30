@@ -73,20 +73,65 @@ FALKO.ui.dialogs.files = (function () {
     D.download(R.model.plan + (sim ? ' (Simulated)' : ' (By Services)') + '.csv', servicesCsv(R, sim), 'text/csv');
   }
 
+  /* Timetable > Export : ชุดไฟล์ทั้งหมดเป็น .zip (เหมือนโฟลเดอร์ แผนปัจจุบัน/CHW1510851215_130) หรือเลือกทีละไฟล์ */
+  var GROUPS = [['FALKO', 'ไฟล์ของ FALKO'], ['VICOS', 'ไฟล์ส่ง VICOS OC 501'], ['EXCEL', 'Excel'], ['SIM', 'ผลการจำลอง'], ['WEB', 'เว็ปนี้']];
   function exportDialog() {
     var R = app.getResult();
     if (!R.sched) { FALKO.ui.dialog.message('warning', 'Export', 'ยังไม่มีตาราง: กด F5 ก่อน'); return; }
-    var fpl = FALKO.core.fpl.exportFpl(R.model), sim = app.getState().simulated;
-    function opt(title, desc, label, fn) {
-      return h('div', { style: 'border:1px solid var(--c-border);border-radius:10px;padding:10px 14px;display:grid;gap:6px' }, [h('b', { text: title }), h('span', { class: 'muted', style: 'font-size:12px', text: desc }),
-        h('div', {}, [h('button', { class: 'btn btn-sm', type: 'button', onclick: fn }, [D.icon('save'), label])])]);
+    var simAvail = app.getState().simulated && R.sim && R.sim.summary.hasDisturbance, useSim = !!simAvail;
+    var listBox = h('div', { style: 'display:grid;gap:10px' }), pack, checks = {};
+    var sizeEl = h('span', { class: 'muted', style: 'font-size:12px' });
+    function size(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+    function len(d) { return typeof d === 'string' ? FALKO.core.zip.utf8(d).length : d.length; }
+    function rebuild() {
+      try { pack = FALKO.core.exportPack.build(R, { simulated: useSim }); }
+      catch (e) { listBox.innerHTML = ''; listBox.appendChild(D.msgItem('error', 'สร้างไฟล์ไม่สำเร็จ: ' + e.message)); console.error(e); return; }
+      listBox.innerHTML = '';
+      GROUPS.forEach(function (g) {
+        var fs = pack.files.filter(function (f) { return f.group === g[0]; }); if (!fs.length) return;
+        var fset = h('fieldset', {}, [h('legend', { text: g[1] + ' (' + fs.length + ' ไฟล์)' })]);
+        fs.forEach(function (f) {
+          if (checks[f.name] == null) checks[f.name] = true;
+          var c = h('input', { type: 'checkbox' }); c.checked = checks[f.name];
+          c.addEventListener('change', function () { checks[f.name] = c.checked; total(); });
+          var one = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'ดาวน์โหลดไฟล์นี้ไฟล์เดียว', 'aria-label': 'ดาวน์โหลด ' + f.name, onclick: function () { saveOne(f); } }, [D.icon('save')]);
+          fset.appendChild(h('div', { style: 'display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:start' }, [
+            c, h('div', {}, [h('div', { class: 'mono', style: 'font-size:12px;font-weight:600;word-break:break-all', text: f.name }), h('div', { class: 'muted', style: 'font-size:12px;line-height:1.5', text: f.desc })]),
+            h('span', { class: 'muted', style: 'font-size:11px;white-space:nowrap', text: size(len(f.data)) }), one]));
+        });
+        listBox.appendChild(fset);
+      });
+      total();
     }
-    FALKO.ui.dialog.open({ title: 'Timetable Export', width: '720px', body: h('div', { style: 'display:grid;gap:10px' }, [
-      opt('Operative Timetable (.csv)', 'เวลาถึง/ออกทุกสถานี รูปแบบคอลัมน์เดียวกับ Excel "(3 By Services)" เปิดใน Excel ได้', 'ดาวน์โหลด CSV', function () { exportCsv(false); }),
-      sim ? opt('Simulated Timetable (.csv)', 'เวลาจริงหลังจำลอง Initial Delay', 'ดาวน์โหลด CSV', function () { exportCsv(true); }) : null,
-      opt('Symbolic Timetable FALKO (.FPL, V 2)', 'ไฟล์รูปแบบเดียวกับ แผนปัจจุบัน/*.FPL ใช้เป็นต้นแบบกรอกใน FALKO-OFFLINE', 'ดาวน์โหลด .FPL', function () { D.download(R.model.plan + '.FPL', fpl); }),
-      h('pre', { class: 'listing', style: 'max-height:200px', text: fpl })
-    ]), buttons: [{ label: 'OK', primary: true }] });
+    function total() {
+      var sel = pack.files.filter(function (f) { return checks[f.name]; });
+      sizeEl.textContent = 'เลือก ' + sel.length + '/' + pack.files.length + ' ไฟล์, ประมาณ ' + size(sel.reduce(function (s, f) { return s + len(f.data); }, 0));
+    }
+    function saveOne(f) {
+      var leaf = f.name.split('/').pop();
+      if (typeof f.data === 'string') D.download(leaf, f.data);
+      else D.downloadBytes(leaf, f.data, /\.xlsx$/.test(leaf) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream');
+    }
+    function setAll(v) { pack.files.forEach(function (f) { checks[f.name] = v; }); rebuild(); }
+    var head = h('div', { style: 'display:grid;gap:8px' }, [
+      D.msgItem('ok', 'ชุดไฟล์ของแผน ' + R.model.plan + ' : ' + R.ops.stats.services + ' เที่ยว, รถ ' + R.ops.stats.vehicles + ' ขบวน ทุกไฟล์อยู่ในโฟลเดอร์ ' + R.model.plan + '/ ภายใน .zip (รูปแบบเดียวกับโฟลเดอร์ แผนปัจจุบัน/CHW1510851215_130)'),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [
+        simAvail ? D.segmented([{ value: false, label: 'Operative' }, { value: true, label: 'Simulated (รวม Delay)' }], useSim, function (v) { useSim = v; rebuild(); }, 'ชนิดตาราง') : h('span', { class: 'muted', style: 'font-size:12px', text: 'ตาราง Operative (กด F6 + Initial Delay ก่อน ถ้าต้องการผลจำลอง)' }),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { setAll(true); } }, ['เลือกทั้งหมด']),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { setAll(false); } }, ['ไม่เลือก']),
+        sizeEl])
+    ]);
+    FALKO.ui.dialog.open({ title: 'Timetable Export', width: '820px', body: h('div', { style: 'display:grid;gap:12px' }, [head, listBox]), buttons: [
+      { label: 'ดาวน์โหลด ' + R.model.plan + '.zip', primary: true, action: function () {
+        var only = {}; pack.files.forEach(function (f) { if (checks[f.name]) only[f.name] = 1; });
+        if (!Object.keys(only).length) { D.toast('ยังไม่ได้เลือกไฟล์'); return false; }
+        D.downloadBytes(R.model.plan + (useSim ? '_simulated' : '') + '.zip', FALKO.core.exportPack.zip(pack, only), 'application/zip');
+        app.status('Export: ' + R.model.plan + '.zip (' + Object.keys(only).length + ' ไฟล์)');
+        return false;
+      } },
+      { label: 'CSV (By Services)', action: function () { exportCsv(useSim); return false; } },
+      { label: 'ปิด' }] });
+    rebuild();
   }
 
   return { init: init, newScenario: newScenario, openScenario: openScenario, openFile: openFile, saveScript: saveScript, exportDialog: exportDialog, exportCsv: exportCsv, servicesCsv: servicesCsv };

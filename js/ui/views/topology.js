@@ -49,6 +49,14 @@ FALKO.ui.views.topology = (function () {
     ['topo', 'topofpl'].forEach(function (id) {
       var wrap = D.$('view-' + id);
       var banner = h('div', { class: 'ins-banner', hidden: true });
+      // ปุ่มซูมไปที่สถานี (ดูรายละเอียดราง ประแจ สัญญาณ)
+      var zbar = h('div', { class: 'axis-bar' }, [h('span', { text: 'ซูมไปที่:' })]);
+      Object.keys(FALKO.data.speedProfile.stations).forEach(function (code) {
+        zbar.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { scenes[id].zoomTo(FALKO.data.speedProfile.stations[code], code === 'MAS' || code === 'HUM' || code === 'SVB' ? 8 : 10); } }, [code]));
+      });
+      zbar.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { scenes[id].zoomTo(FALKO.data.speedProfile.depotJunction, 7); } }, ['Depot']));
+      zbar.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { scenes[id].full(); } }, ['ทั้งเส้น']));
+      wrap.appendChild(zbar);
       var host = h('div', { class: 'topo-host' });
       wrap.appendChild(banner); wrap.appendChild(host);
       banners[id] = banner;
@@ -64,6 +72,15 @@ FALKO.ui.views.topology = (function () {
         symSvg.setAttribute('aria-label', 'กราฟตารางเชิงสัญลักษณ์ ดับเบิลคลิกวัตถุเพื่อแก้ไข');
         wrap.appendChild(symSvg);
       }
+      // คำอธิบายสัญลักษณ์ (สัญญาณแยกตามทิศ EB / WB)
+      var eb = 'var(--c-sig-eb)', wb = 'var(--c-sig-wb)';
+      wrap.appendChild(h('div', { class: 'fk-legend sig-legend' }, [
+        h('span', {}, [h('b', { style: 'color:' + eb, text: '● ▶' }), ' สัญญาณทิศ EB (PTH → SVB) อยู่เหนือราง EB']),
+        h('span', {}, [h('b', { style: 'color:' + wb, text: '◀ ●' }), ' สัญญาณทิศ WB (SVB → PTH) อยู่ใต้ราง WB']),
+        h('span', {}, [h('b', { text: '○' }), ' ไฟกลวง = สัญญาณทิศสวน (วิ่งผิดทาง)']),
+        h('span', {}, [h('i', { style: 'border-color:var(--c-crit);border-top-width:6px;opacity:.4' }), ' ความเร็วจำกัด Speed Profile']),
+        h('span', {}, [h('i', { style: 'border-color:var(--c-crit);border-top-style:solid' }), ' กรอบแดง = TSR']),
+        h('span', { text: 'ชี้ที่สัญญาณ/ประแจเพื่อดูชื่อ ทิศ และ chainage' })]));
       wrap.appendChild(h('div', { class: 'fk-hint', text: id === 'topo'
         ? 'แผนผังรางจริงจาก ARL_Mainline.geo: ราง ประแจ ทางข้าม สัญญาณ (จุดแดง) ชานชาลา (แถบน้ำเงิน)  |  ล้อเมาส์ = ซูม, ลาก = เลื่อน  |  Timetable > Insert Line = ลากเส้นทางใหม่บนราง'
         : 'คลิกเส้นทางบนราง = เลือก Line, ดับเบิลคลิก = แก้ Line  |  ดับเบิลคลิกวัตถุในกราฟ = หน้าต่าง Input  |  Timetable > Insert Line = คลิกบนรางเพื่อสร้างเส้นทางใหม่' }));
@@ -84,7 +101,7 @@ FALKO.ui.views.topology = (function () {
       var def = model.lineDefs[k];
       items.push({ id: k, kind: 'linedef', lineId: k, dir: 'EB', label: k + ' (ยังไม่มี Trip)', color: def.color || D.cssVar('--c-text-2'), off: true });
     });
-    var kE = 0, kW = 0, u = 1 / sc.k;
+    var kE = 0, kW = 0, u = sc.u;
     items.forEach(function (it) {
       var r = routeOf(model, it.lineId, it.dir); if (!r) return;
       var off = it.dir === 'EB' ? -(7 + (kE++) * 5) : (7 + (kW++) * 5);
@@ -189,7 +206,7 @@ FALKO.ui.views.topology = (function () {
   }
   function snap(id, ev) {
     var sc = scenes[id], p = sc.clientToSvg(ev), m = sc.toModel(p[0], p[1]);
-    var b = sc.graph.bounds, sx = (sc.W - 80) / (b.x1 - b.x0), sy = 330 / (b.y1 - b.y0);
+    var ms = sc.modelScale(), sx = ms.sx, sy = ms.sy;
     var r = TP.nearestNode(m[0], m[1], sx, sy);
     return r.dist * sc.pxScale() <= 28 ? r.node : null;   // ต้องคลิกใกล้รางไม่เกิน ~28px บนจอ
   }
@@ -223,7 +240,7 @@ FALKO.ui.views.topology = (function () {
   function drawIns() {
     var sc = scenes.topofpl, L = sc.layers.ui; while (L.firstChild) L.removeChild(L.firstChild);
     if (!ins) return;
-    var acc = D.cssVar('--c-accent'), u = 1 / sc.k;
+    var acc = D.cssVar('--c-accent'), u = sc.u;
     ins.segs.forEach(function (sg) { s('polyline', { points: TD.points(sc, sg.nodes, 0), fill: 'none', stroke: acc, 'stroke-width': 6 * u, opacity: .75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, L); });
     if (ins.preview) s('polyline', { points: TD.points(sc, ins.preview.nodes, 0), fill: 'none', stroke: acc, 'stroke-width': 3 * u, 'stroke-dasharray': (6 * u) + ' ' + (4 * u), opacity: .8 }, L);
     ins.pts.forEach(function (n, i) { var p = sc.P(n); s('circle', { cx: p[0], cy: p[1], r: 6 * u, fill: acc, stroke: '#fff', 'stroke-width': 2 * u }, L); s('text', { x: p[0], y: p[1] - 10 * u, 'text-anchor': 'middle', 'font-size': 11 * u, 'font-weight': 700, fill: acc }, L, String(i + 1)); });

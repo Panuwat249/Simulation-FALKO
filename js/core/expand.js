@@ -24,7 +24,33 @@ FALKO.core.expand = (function () {
     var v = lv[key];
     if (v == null) v = FALKO.data.runTimes[1][key];
     if (v == null) { errors.push({ line: 0, msg: 'ไม่มีข้อมูลเวลาวิ่ง node ' + key + ' ใน data/runtimes.js' }); v = 120; }
-    return v * model.runFactor * FALKO.data.runFactorOf(model.trainType);
+    return v * model.runFactor * trainFactor(model);
+  }
+
+  /* ตัวคูณเวลาวิ่งจากชนิดรถ/TSR
+   *  - มี Speed Profile (core/speedProfile.js) -> คิดรายช่วงสถานีใน buildRun (ฟิสิกส์ตามความเร็วจำกัดจริง)
+   *    trainFactor() จึงคืน 1 (ยกเว้นกำหนด RUNFACTOR ของชนิดรถเอง)
+   *  - ไม่มี Speed Profile -> ใช้สูตรประมาณ runFactorFor() เหมือนเดิม */
+  function trainFactor(model) {
+    var tt = trainType(model);
+    if (FALKO.core.speedProfile && FALKO.data.speedProfile) return tt.runFactor || 1;
+    return FALKO.data.runFactorFor(tt);
+  }
+  function pairFactor(model, from, to, dir, nodeType) {
+    if (!FALKO.core.speedProfile || !FALKO.data.speedProfile || trainType(model).runFactor) return 1;
+    return FALKO.core.speedProfile.factor(model, from, to, dir, nodeType);
+  }
+
+  /* ชนิดรถของแผน: มาตรฐาน (.zug) หรือ TRAINTYPEDEF */
+  function trainType(model, id) {
+    id = id || (model && model.trainType);
+    return (model && model.trainTypeDefs && model.trainTypeDefs[id]) || FALKO.data.trainTypes[id] || FALKO.data.trainTypes[FALKO.data.defaultTrainType];
+  }
+  function allTrainTypes(model) {
+    var out = {};
+    Object.keys(FALKO.data.trainTypes).forEach(function (k) { out[k] = FALKO.data.trainTypes[k]; });
+    Object.keys((model && model.trainTypeDefs) || {}).forEach(function (k) { out[k] = model.trainTypeDefs[k]; });
+    return out;
   }
 
   /* รูปแบบสาย: สายมาตรฐาน (data/runtimes.js) หรือ LINEDEF ของแผนนี้ */
@@ -70,7 +96,7 @@ FALKO.core.expand = (function () {
       var cur = p[i];
       if (i === 0) { stops.push({ st: cur.st, arr: null, dep: t, pass: false }); continue; }
       var prev = p[i - 1];
-      t += segTime(model, nodeOf(prev.st, L.nodeType), nodeOf(cur.st, L.nodeType), errors);
+      t += segTime(model, nodeOf(prev.st, L.nodeType), nodeOf(cur.st, L.nodeType), errors) * pairFactor(model, prev.st, cur.st, dir, L.nodeType);
       if (cur.pass) {
         t -= model.passBonus / 2;                 // ไม่ต้องเบรกเข้าสถานี
         stops.push({ st: cur.st, arr: t, dep: t, pass: true });
@@ -132,5 +158,5 @@ FALKO.core.expand = (function () {
     return { runs: runs, errors: errors };
   }
 
-  return { run: run, buildRun: buildRun, path: path, lineDef: lineDef, allLines: allLines, segTime: segTime, slotTimes: slotTimes, dwellOf: dwellOf };
+  return { run: run, buildRun: buildRun, path: path, lineDef: lineDef, allLines: allLines, trainType: trainType, allTrainTypes: allTrainTypes, pairFactor: pairFactor, segTime: segTime, slotTimes: slotTimes, dwellOf: dwellOf };
 })();

@@ -20,6 +20,7 @@ $lines = Get-Content $Geo
 $nodes = @{}; $edges = New-Object System.Collections.Generic.List[string]
 $plat = New-Object System.Collections.Generic.List[string]
 $sw = New-Object System.Collections.Generic.List[string]
+$sg = New-Object System.Collections.Generic.List[string]
 $used = @{}
 $kind = @{ gleis = 'g'; weiche = 'w'; signal = 's'; kreuzung = 'k' }
 foreach ($l in $lines) {
@@ -31,6 +32,8 @@ foreach ($l in $lines) {
       $v = [math]::Round([math]::Max([double]::Parse($p[6], $inv), [double]::Parse($p[7], $inv)) * 3.6)
       $edges.Add("[$($p[1]),$($p[2]),'$($kind[$p[3]])',$($p[4]),$($len.ToString($inv)),$v]")
       $used[$p[1]] = 1; $used[$p[2]] = 1
+      # สัญญาณ: [id, node a, node b, ทิศ] ทิศ 1 = ปกติของราง, -1 = วิ่งสวน, 0 = siding (รถวิ่งจาก a ไป b ตามที่สัญญาณควบคุม)
+      if ($p[3] -eq 'signal') { $sg.Add("[$($p[4]),$($p[1]),$($p[2]),$($p[10])]") }
     }
     'weiche' { $sw.Add("[$($p[2]),$($p[3]),$($p[4]),$($p[5])]") }
     'bhfgl' {
@@ -48,6 +51,7 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine(' *   nodes     : { id: [x, y] }   พิกัดวาดของ FALKO (x 0..1,000,000 ; y ประมาณ 127,000..217,000)')
 [void]$sb.AppendLine(" *   edges     : [a, b, ชนิด, elementId, ความยาว m, ความเร็วสูงสุด km/h]  ชนิด g=ราง w=ประแจ s=สัญญาณ k=ทางข้าม")
 [void]$sb.AppendLine(' *   switches  : [id, node ปลายแหลม, ขา1, ขา2]')
+[void]$sb.AppendLine(' *   signals   : [id, node a, node b, flag]  รถที่ผ่านสัญญาณวิ่งจาก a ไป b ; flag 1 = ทิศปกติของราง, -1 = ทิศสวน, 0 = siding')
 [void]$sb.AppendLine(' *   platforms : { ชื่อชานชาลา: { g:[elementId ราง], s:[signal] } }')
 [void]$sb.AppendLine(' */')
 [void]$sb.AppendLine('FALKO.data.topology = {')
@@ -55,7 +59,8 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("  nodes: {$nodeTxt},")
 [void]$sb.AppendLine("  edges: [$($edges -join ',')],")
 [void]$sb.AppendLine("  switches: [$($sw -join ',')],")
+[void]$sb.AppendLine("  signals: [$($sg -join ',')],")
 [void]$sb.AppendLine("  platforms: {$($plat -join ',')}")
 [void]$sb.AppendLine('};')
 [IO.File]::WriteAllText($Out, $sb.ToString(), (New-Object Text.UTF8Encoding $false))
-"nodes $($used.Count) edges $($edges.Count) switches $($sw.Count) platforms $($plat.Count) -> $Out"
+"nodes $($used.Count) edges $($edges.Count) switches $($sw.Count) signals $($sg.Count) platforms $($plat.Count) -> $Out"

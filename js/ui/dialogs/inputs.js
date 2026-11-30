@@ -193,7 +193,7 @@ FALKO.ui.dialogs.inputs = (function () {
   function vehicles() {
     var M = model(); if (!M) return;
     var tt = M.trainType;
-    var ttSeg = D.segmented(Object.keys(FALKO.data.trainTypes).map(function (k) { return { value: k, label: k }; }), tt, function (v) { tt = v; }, 'Train Type');
+    var ttSeg = D.segmented(Object.keys(FALKO.core.expand.allTrainTypes(M)).map(function (k) { return { value: k, label: k }; }), tt, function (v) { tt = v; }, 'Train Type');
     var fleet = M.fleet || (app.getResult().sched ? app.getResult().sched.vehicles.length : 6);
     var numI = input('11-' + (10 + fleet), { 'aria-label': 'Numbers' });
     var depC = h('input', { type: 'checkbox' }); depC.checked = M.pullInOut !== 'NONE';

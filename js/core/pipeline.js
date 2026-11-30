@@ -14,7 +14,7 @@
 FALKO.core.pipeline = (function () {
   function generate(text) {
     var C = FALKO.core;
-    var R = { steps: [], errors: [], warnings: [] };
+    var R = { steps: [], errors: [], warnings: [], code: text };
     function step(id, label, fn) {
       var t0 = performance.now();
       try { fn(); } catch (e) { R.errors.push({ line: 0, msg: label + ' ล้มเหลว: ' + e.message }); console.error(e); }

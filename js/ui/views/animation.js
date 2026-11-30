@@ -122,15 +122,15 @@ FALKO.ui.views.animation = (function () {
     var cCanvas = D.cssVar('--c-canvas'), cText = D.cssVar('--c-text');
     running.forEach(function (r) {
       var key = Math.round(r.loc.x) + ':' + Math.round(r.loc.y), k = waitCount[key] = (waitCount[key] || 0) + 1;
-      var x = r.loc.x, y = r.loc.y + (k - 1) * 14 / sc.k;
+      var x = r.loc.x, y = r.loc.y + (k - 1) * 14;
       var late = r.run && st && st.simulated && R.sim && R.sim.actual[r.run.trainId] && R.sim.actual[r.run.trainId].delayEnd > 30;
-      var g = sc.s('g', { transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (r.loc.ang * 180 / Math.PI).toFixed(1) + ') scale(' + (1 / sc.k).toFixed(4) + ')' }, L);
+      var g = sc.s('g', { transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (r.loc.ang * 180 / Math.PI).toFixed(1) + ')' }, L);
       sc.s('title', {}, g, 'Train ' + r.v.name + ' ' + r.run.trainId);
       sc.s('path', { d: 'M-15 -5H8L15 0L8 5H-15Z', fill: D.vehicleStyle(r.v.idx).color, stroke: late ? D.cssVar('--c-crit') : cCanvas, 'stroke-width': late ? 2.5 : 1.2 }, g);
-      sc.s('text', { x: x, y: y - 9 / sc.k, 'text-anchor': 'middle', 'font-size': 10 / sc.k, 'font-weight': 700, fill: cText }, L, r.v.name);
+      sc.s('text', { x: x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: cText }, L, r.v.name);
     });
     var dp = sc.graph.plats.DP1_EB;
-    if (dp) { var c = sc.P(dp.mid); sc.s('text', { x: c[0], y: c[1] + 20 / sc.k, 'text-anchor': 'middle', 'font-size': 11 / sc.k, fill: cText }, L, 'ใน depot ' + inDepot); }
+    if (dp) { var c = sc.P(dp.mid); sc.s('text', { x: c[0], y: c[1] + 20, 'text-anchor': 'middle', 'font-size': 11, fill: cText }, L, 'ใน depot ' + inDepot); }
     // ตารางด้านล่างไม่ต้องวาดใหม่ทุกเฟรม
     var now = performance.now();
     if (!a.playing || now - a.lastList > 400) { a.lastList = now; renderList(running, inDepot); }

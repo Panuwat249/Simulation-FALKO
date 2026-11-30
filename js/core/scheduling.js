@@ -22,7 +22,7 @@ FALKO.core.scheduling = (function () {
   var AFTER_SERVICE = 60;         // รถเริ่มวิ่งเข้า depot หลังถึงปลายทาง 1 นาที
 
   function turnTime(model, run) {
-    var tt = FALKO.data.trainTypes[model.trainType] || { turnSec: 20 };
+    var tt = FALKO.core.expand.trainType(model);
     return Math.max(model.minTurn, tt.turnSec, run.termDwell || 0);
   }
 
@@ -42,7 +42,9 @@ FALKO.core.scheduling = (function () {
       nodes = kind === 'OUT' ? [dp.nodeWB, 2103] : [2103, dp.nodeEB]; codes = kind === 'OUT' ? ['DP', terminal] : [terminal, 'DP'];
     }
     var times = [0];
-    for (var i = 1; i < nodes.length; i++) times.push(times[i - 1] + seg(model, nodes[i - 1], nodes[i], errors) - (i < nodes.length - 1 ? model.passBonus : 0));
+    // ตัวคูณชนิดรถ/TSR ของเที่ยว depot: ใช้ค่าเฉลี่ยทั้งสาย (PTH -> SVB)
+    var df = FALKO.core.expand.pairFactor(model, 'PTH', 'SVB', 'EB', 'city');
+    for (var i = 1; i < nodes.length; i++) times.push(times[i - 1] + seg(model, nodes[i - 1], nodes[i], errors) * df - (i < nodes.length - 1 ? model.passBonus : 0));
     var total = times[times.length - 1];
     var dep = kind === 'OUT' ? time - total : time;
     var stops = codes.map(function (c, i) {
