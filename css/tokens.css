@@ -1,0 +1,109 @@
+/*
+ * css/tokens.css  ชั้น token เดียวของทั้งเว็ป
+ * ------------------------------------------------------------
+ * Taste block
+ *   domain   : เครื่องมือวางแผนตารางเดินรถ ARL (เลียนขั้นตอน FALKO)
+ *   audience : เจ้าหน้าที่วางแผน/ควบคุมการเดินรถ, AI ที่มาพัฒนาต่อ
+ *   mood     : ห้องควบคุม เงียบ แม่น อ่านตัวเลขง่าย ไม่ฉูดฉาด
+ *   motion   : น้อยมาก มีเฉพาะการเคลื่อนของขบวนรถในหน้าจำลอง
+ *   layout   : workspace สองแผง (โค้ด | ผลลัพธ์) บนจอใหญ่, ซ้อนกันบนมือถือ
+ *   reference: หน้าจอ FALKO / VICOS OC 501 แต่ทำให้สะอาดขึ้น
+ *
+ * กฎ: สี ขนาด รัศมี ระยะเวลา ทุกค่าต้องมาจากตัวแปรในไฟล์นี้เท่านั้น
+ * สีของขบวนรถ (series) มาจากชุดสีที่ผ่านการตรวจตาบอดสีแล้ว (dataviz palette)
+ */
+:root {
+  color-scheme: light;
+  /* surfaces */
+  --c-page: #f9f9f7;
+  --c-surface: #fcfcfb;
+  --c-surface-2: #f1f0ec;
+  --c-surface-3: #e7e6e0;
+  --c-code-bg: #ffffff;
+  /* ink */
+  --c-text: #0b0b0b;
+  --c-text-2: #52514e;
+  --c-text-muted: #6f6d68;
+  --c-grid: #e1e0d9;
+  --c-axis: #c3c2b7;
+  --c-border: #d9d8d0;
+  /* accent (ใช้กับปุ่มหลัก/โฟกัสเท่านั้น) */
+  --c-accent: #1c5cab;
+  --c-accent-hover: #184f95;
+  --c-accent-ink: #ffffff;
+  --c-focus: #2a78d6;
+  /* status (สงวนไว้สำหรับสถานะ ห้ามใช้เป็นสีขบวนรถ) */
+  --c-good: #006300;
+  --c-good-bg: #e3f1e3;
+  --c-warn: #8a5a00;
+  --c-warn-bg: #fdf1d6;
+  --c-crit: #b42323;
+  --c-crit-bg: #fbe4e4;
+  /* series: สีขบวนรถ S1..S8 (ลำดับคงที่) */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --c-depot-run: #898781;
+  --c-actual: #d03b3b;
+
+  /* type */
+  --font-ui: "Sarabun", "Noto Sans Thai", "Leelawadee UI", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "Menlo", monospace;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 18px; --fs-xl: 24px; --fs-display: 40px;
+  --lh-thai: 1.65; --lh-tight: 1.25; --lh-code: 20px;
+  --fw-regular: 400; --fw-medium: 500; --fw-bold: 650;
+
+  /* space (4px grid) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  --gutter: 16px;
+  /* radius */
+  --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-pill: 999px;
+  /* elevation */
+  --shadow-1: 0 1px 2px rgba(20, 20, 15, .06), 0 1px 1px rgba(20, 20, 15, .04);
+  --shadow-pop: 0 8px 24px rgba(20, 20, 15, .14);
+  /* motion */
+  --dur-fast: 120ms; --dur-med: 200ms; --ease: cubic-bezier(.2, .7, .2, 1);
+  /* sizes */
+  --header-h: 56px; --control-h: 34px; --tap: 40px;
+  --r-window: 16px; --r-dialog: 14px;
+
+  /* หน้าต่างแบบ FALKO (title bar / menu / toolbar / status bar) */
+  --c-desk: #e9eef5;              /* พื้นหลังรอบหน้าต่าง */
+  --c-titlebar-1: #1c4f9c;        /* ไล่สี title bar แบบ Windows classic แต่นุ่มขึ้น */
+  --c-titlebar-2: #3a7bd5;
+  --c-titlebar-ink: #ffffff;
+  --c-chrome: #f3f4f6;            /* menu bar / toolbar / status bar */
+  --c-chrome-2: #e6e8ec;
+  --c-canvas: #ffffff;            /* พื้นที่กราฟิก */
+  /* วัตถุบนแผนผังรางแบบ FALKO */
+  --c-station: #1f4fd1;           /* กรอบชานชาลาสีน้ำเงิน */
+  --c-track: #3b3b3b;
+  --c-signal: #e0262b;            /* จุดสัญญาณสีแดง */
+  --c-node-set: #1a9e3a;          /* Line set สีเขียว */
+  --c-node-trip: #1f4fd1;
+  --c-node-off: #9a9a9a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --c-page: #0d0d0d; --c-surface: #1a1a19; --c-surface-2: #232321; --c-surface-3: #2e2e2b; --c-code-bg: #141413;
+    --c-text: #f0efec; --c-text-2: #c3c2b7; --c-text-muted: #9c9a93; --c-grid: #2c2c2a; --c-axis: #383835; --c-border: #34342f;
+    --c-accent: #3987e5; --c-accent-hover: #5598e7; --c-accent-ink: #0b0b0b; --c-focus: #5598e7;
+    --c-good: #0ca30c; --c-good-bg: #10260f; --c-warn: #fab219; --c-warn-bg: #2b2108; --c-crit: #e66767; --c-crit-bg: #2e1414;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --c-actual: #e66767;
+    --c-desk: #0b0d10; --c-titlebar-1: #183d75; --c-titlebar-2: #2a5ea8; --c-chrome: #1c1d20; --c-chrome-2: #26272b; --c-canvas: #141416;
+    --c-station: #6f9cff; --c-track: #b9b9b9; --c-signal: #ff5a5f; --c-node-set: #3cc35c; --c-node-trip: #6f9cff; --c-node-off: #6a6a6a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --c-page: #0d0d0d; --c-surface: #1a1a19; --c-surface-2: #232321; --c-surface-3: #2e2e2b; --c-code-bg: #141413;
+  --c-text: #f0efec; --c-text-2: #c3c2b7; --c-text-muted: #9c9a93; --c-grid: #2c2c2a; --c-axis: #383835; --c-border: #34342f;
+  --c-accent: #3987e5; --c-accent-hover: #5598e7; --c-accent-ink: #0b0b0b; --c-focus: #5598e7;
+  --c-good: #0ca30c; --c-good-bg: #10260f; --c-warn: #fab219; --c-warn-bg: #2b2108; --c-crit: #e66767; --c-crit-bg: #2e1414;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --c-actual: #e66767;
+  --c-desk: #0b0d10; --c-titlebar-1: #183d75; --c-titlebar-2: #2a5ea8; --c-chrome: #1c1d20; --c-chrome-2: #26272b; --c-canvas: #141416;
+  --c-station: #6f9cff; --c-track: #b9b9b9; --c-signal: #ff5a5f; --c-node-set: #3cc35c; --c-node-trip: #6f9cff; --c-node-off: #6a6a6a;
+}

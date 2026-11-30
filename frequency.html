@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frequency Planner</title>
+<meta name="description" content="ตัวช่วยปรับความถี่การเดินรถ ARL: แก้ช่วงเวลาและ headway ดูจำนวนรถที่ต้องใช้ และค่าที่ต้องกรอกใน FALKO">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/frequency.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-freq" viewBox="0 0 16 16"><path d="M2 12V9M5.5 12V5M9 12V7M12.5 12V3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5 3 9l4 4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h9a5 5 0 0 1 0 10H9" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V3.5A1 1 0 0 1 4 2.5h6.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h8" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-err" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v4.5M8 10.8v.8" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 1.8 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 6v4M8 11.6v.8" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5 8.2 2 2 4-4.4" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.8" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+  </defs>
+</svg>
+
+<header class="fq-top">
+  <div class="brand">
+    <a class="tbtn" href="index.html" id="backBtn" title="กลับไปหน้า FALKO (นำแผนที่แก้ไปด้วย)"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>FALKO</a>
+    <svg class="icon" aria-hidden="true" style="width:20px;height:20px"><use href="#i-freq"/></svg>
+    <h1>ตัวช่วยปรับความถี่</h1>
+    <span class="scn" id="scn"></span>
+  </div>
+  <button class="tbtn" id="presetBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>แผนตัวอย่าง</button>
+  <button class="tbtn" id="undoBtn" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg>ย้อนกลับ</button>
+  <button class="tbtn icon-only" id="themeBtn" type="button" aria-label="สลับธีม" title="สลับธีม" style="width:32px;padding:0;justify-content:center"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg></button>
+  <a class="tbtn solid" href="index.html" id="applyBtn">นำไปใช้ในหน้า FALKO</a>
+</header>
+
+<main class="fq-main">
+  <section class="fq-col" id="left" aria-label="แก้ความถี่"></section>
+  <aside class="fq-col side" id="right" aria-label="ผลลัพธ์"></aside>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<!-- ใช้ core ชุดเดียวกับหน้า FALKO ; ตรรกะของหน้านี้อยู่ที่ js/pages/frequency.js -->
+<script src="js/namespace.js"></script>
+<script src="js/data/stations.js"></script>
+<script src="js/data/runtimes.js"></script>
+<script src="js/data/trainTypes.js"></script>
+<script src="js/data/presets.js"></script>
+<script src="js/core/time.js"></script>
+<script src="js/core/parser.js"></script>
+<script src="js/core/expand.js"></script>
+<script src="js/core/scheduling.js"></script>
+<script src="js/core/operational.js"></script>
+<script src="js/core/simulation.js"></script>
+<script src="js/core/fpl.js"></script>
+<script src="js/core/pipeline.js"></script>
+<script src="js/core/codeEdit.js"></script>
+<script src="js/core/codeGen.js"></script>
+<script src="js/ui/dom.js"></script>
+<script src="js/ui/store.js"></script>
+<script src="js/ui/charts.js"></script>
+<script src="js/pages/frequency.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>FALKO core tests</title>
+<style>
+  body { font: 14px/1.6 system-ui, sans-serif; margin: 24px; background: #fff; color: #111; }
+  .pass { color: #166534; } .fail { color: #b91c1c; font-weight: 600; }
+  pre { background: #f4f4f5; padding: 12px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>ทดสอบตรรกะหลัก (ไม่มี UI)</h1>
+<p>เปิดไฟล์นี้ในเบราว์เซอร์ ทุกบรรทัดต้องเป็นสีเขียว ถ้าแก้ไฟล์ใน js/core หรือ js/data ให้เปิดหน้านี้ตรวจทุกครั้ง</p>
+<div id="out"></div>
+<pre id="dump"></pre>
+
+<script src="../js/namespace.js"></script>
+<script src="../js/data/stations.js"></script>
+<script src="../js/data/runtimes.js"></script>
+<script src="../js/data/trainTypes.js"></script>
+<script src="../js/data/presets.js"></script>
+<script src="../js/core/time.js"></script>
+<script src="../js/core/parser.js"></script>
+<script src="../js/core/expand.js"></script>
+<script src="../js/core/scheduling.js"></script>
+<script src="../js/core/operational.js"></script>
+<script src="../js/core/simulation.js"></script>
+<script src="../js/core/fpl.js"></script>
+<script src="../js/core/pipeline.js"></script>
+<script src="../js/core/codeEdit.js"></script>
+<script src="../js/core/codeGen.js"></script>
+<script src="../js/data/topology.js"></script>
+<script src="../js/core/topology.js"></script>
+<script>
+  var out = document.getElementById('out'), results = [];
+  function check(name, cond, info) {
+    results.push({ name: name, ok: !!cond });
+    var p = document.createElement('div');
+    p.className = cond ? 'pass' : 'fail';
+    p.textContent = (cond ? 'PASS  ' : 'FAIL  ') + name + (info !== undefined ? '   [' + info + ']' : '');
+    out.appendChild(p);
+  }
+  var T = FALKO.core.time;
+
+  check('parseClock 07:00', T.parseClock('07:00') === 25200);
+  check('parseDuration 8:55 = 535', T.parseDuration('8:55') === 535);
+  check('parseDuration 9m = 540', T.parseDuration('9m') === 540);
+
+  // แผนจริง: ตรวจเวลาวิ่งตรงกับ Excel "3 By Services"
+  var weekday = FALKO.data.presets[0].code;
+  var R = FALKO.core.pipeline.generate(weekday);
+  check('weekday: ไม่มี error ในการ parse', R.model.errors.length === 0, JSON.stringify(R.model.errors));
+  var eb = R.runs.find(function (r) { return r.dir === 'EB' && r.dep === T.parseClock('04:30'); });
+  check('EB 04:30 ถึง SVB 04:55:12 (ตรง Excel)', eb && T.fmt(eb.arr) === '04:55:12', eb && T.fmt(eb.arr));
+  var rpr = eb && eb.stops[1];
+  check('EB 04:30 ถึง RPR 04:31:10', rpr && T.fmt(rpr.arr) === '04:31:10', rpr && T.fmt(rpr.arr));
+  var wb = R.runs.find(function (r) { return r.dir === 'WB' && r.trip === 'HW15101215_130' && r.dep === T.parseClock('04:15') + 1752; });
+  check('WB แรกออก SVB 04:44:12 (ตรง .exp_fpl L10 = 17052)', !!wb, wb && T.fmt(wb.dep));
+  check('WB ถึง PTH ภายใน 25:30-25:35', wb && (wb.arr - wb.dep) >= 1530 && (wb.arr - wb.dep) <= 1535, wb && (wb.arr - wb.dep));
+  check('weekday: ใช้รถ 6 ขบวนเท่าแผนจริง (F FZ1 city_line_130 6)', R.sched.vehicles.length === 6, R.sched.vehicles.length);
+  check('weekday: ไม่มี conflict', R.ops.conflicts.length === 0, R.ops.conflicts.map(function (c) { return c.msg; }).join(' / '));
+  FALKO.data.presets.forEach(function (p) {
+    var Rp = FALKO.core.pipeline.generate(p.code);
+    check('preset ' + p.id + ': ไม่มี error/conflict', Rp.errorCount === 0, Rp.errors.concat(Rp.ops ? Rp.ops.conflicts : []).map(function (e) { return e.msg; }).join(' / '));
+  });
+
+  // ตัวช่วยปรับความถี่: แก้ SLOT อัตโนมัติ
+  var ce = FALKO.core.codeEdit.setFrequency('PLAN X\nTRIP A\n  SLOT 06:00 10:00 EVERY 10:00\nEND\n', 'A', T.parseClock('07:00'), T.parseClock('08:00'), 300);
+  var Rce = FALKO.core.pipeline.generate(ce.text);
+  var ebDeps = Rce.runs.filter(function (r) { return r.dir === 'EB'; }).map(function (r) { return T.fmt(r.dep, false); }).join(',');
+  check('setFrequency ตัด SLOT เดิมและแทรก SLOT ใหม่ถูกต้อง', ebDeps === '06:00,06:10,06:20,06:30,06:40,06:50,07:00,07:05,07:10,07:15,07:20,07:25,07:30,07:35,07:40,07:45,07:50,07:55,08:00,08:10,08:20,08:30,08:40,08:50,09:00,09:10,09:20,09:30,09:40,09:50,10:00', ebDeps);
+  var ce2 = FALKO.core.codeEdit.setFrequency(FALKO.data.presets[0].code, 'HW15101215_130', T.parseClock('07:00'), T.parseClock('09:00'), 420);
+  var Rce2 = FALKO.core.pipeline.generate(ce2.text);
+  var peakDeps = Rce2.runs.filter(function (r) { return r.dir === 'EB' && r.dep >= 25200 && r.dep <= 32400; }).length;
+  check('setFrequency ตัด SLOT ของ TRIP อื่นที่ทับ (07-09 ทุก 7 นาที = 18 เที่ยว)', peakDeps === 18, peakDeps + ' / ' + ce2.changes.join(' | '));
+  // รูปแบบช่อง Slot ของ FALKO
+  var G = FALKO.core.codeGen;
+  var fs = G.parseFalkoSlot('7-9:30 600 300');
+  check('parseFalkoSlot "7-9:30 600 300"', fs.slot && fs.slot.start === 25200 && fs.slot.end === 34200 && fs.slot.headways.join() === '600,300');
+  check('parseFalkoSlot เที่ยวเดี่ยว "8:10 5:20"', fs = G.parseFalkoSlot('8:10 5:20'), fs.departs && fs.departs.length === 2);
+  check('falkoSlot แปลงกลับเป็น "7-9:30 600 300"', G.falkoSlot({ start: 25200, end: 34200, headways: [600, 300] }) === '7-9:30 600 300');
+  var Rm = FALKO.core.pipeline.generate('PLAN X\nTRIP A\n  SLOT 07:00 07:30 EVERY 10:00 5:00\n  DEPART 05:20\n  GAP 0:30\nEND\nTRIP B\n  ACTIVE NO\n  SLOT 08:00 09:00 EVERY 10:00\nEND\n');
+  var ebm = Rm.runs.filter(function (r) { return r.dir === 'EB'; }).map(function (r) { return T.fmt(r.dep); }).join(',');
+  check('headway หลายค่า + DEPART + GAP + ACTIVE NO', ebm === '05:20:30,07:00:30,07:10:30,07:15:30,07:25:30,07:30:30', ebm);
+  // tripBlock ไป-กลับ: เขียนบล็อกใหม่จาก model แล้วต้องได้ตารางเดิม
+  var txt = FALKO.data.presets[0].code;
+  R.model.trips.forEach(function (t) { txt = FALKO.core.codeEdit.replaceTrip(txt, t.name, G.tripBlock(t)); });
+  var Rg = FALKO.core.pipeline.generate(txt);
+  check('codeGen.tripBlock ไป-กลับ ได้เที่ยวเท่าเดิมและรถเท่าเดิม', Rg.runs.length === R.runs.length && Rg.sched.vehicles.length === 6, Rg.runs.length + ' / ' + Rg.sched.vehicles.length);
+  var Rn = FALKO.core.pipeline.generate(FALKO.core.codeEdit.setTopLevel(FALKO.data.presets[0].code, 'PULLINOUT', 'NONE'));
+  check('PULLINOUT NONE ไม่มีเที่ยว depot', Rn.sched.allRuns.every(function (r) { return r.type === 'SERVICE'; }));
+  check('vehiclesOnLine 08:00 = 6 คัน', FALKO.core.operational.vehiclesOnLine(R.sched, 28800, 28800, 60)[0].n === 6);
+  // แผนผังรางจริง (ARL_Mainline.geo)
+  var TP = FALKO.core.topology, TG = TP.build();
+  check('topology: โหลด node/edge/ประแจ/ชานชาลาครบ', Object.keys(TG.adj).length === 1332 && TG.edges.length === 1342 && TG.switches.length === 30 && Object.keys(TG.plats).length === 24);
+  var pE = TP.shortest(TG.plats.PTH_EB.mid, TG.plats.LKB_EB.mid);
+  var sOrder = TP.platformsOnPath(pE.edges).map(TP.stationOfPlatform).filter(function (c, i, a) { return c !== a[i - 1]; }).join(',');
+  check('shortest PTH_EB -> LKB_EB ผ่านสถานีตามลำดับ', /^PTH,RPR,MAS,RKH,HUM,BTC,LKB$/.test(sOrder), sOrder + ' / ' + Math.round(pE.len) + ' m');
+  check('ระยะทางตามรางใกล้เคียงหลักกิโล (22-24.5 กม.)', pE.len > 22000 && pE.len < 24500, Math.round(pE.len));
+  var badTurn = false;
+  for (var q = 1; q < pE.edges.length; q++) { var e1 = TG.edges[pE.edges[q - 1]], e2 = TG.edges[pE.edges[q]]; if (e1.t === 'w' && e2.t === 'w' && e1.id === e2.id) badTurn = true; }
+  check('ไม่เลี้ยวจากขาประแจหนึ่งไปอีกขา', !badTurn);
+  var allRoutes = true;
+  ['CITY', 'EXPRESS', 'EXPRESS_PTH'].forEach(function (ln) { ['EB', 'WB'].forEach(function (d) {
+    var plats = TP.linePlatforms(ln, d);
+    if (plats.some(function (x) { return !x; }) || !TP.routeThrough(plats)) allRoutes = false;
+  }); });
+  check('ทุกสายมาตรฐานหาเส้นทางบนรางจริงได้ทั้ง EB/WB', allRoutes);
+  var Rl = FALKO.core.pipeline.generate('PLAN X\nLINEDEF R1 CITY MAS RKH HUM COLOR #ff0000\nTRIP A LINE R1\n  SLOT 07:00 08:00 EVERY 10:00\nEND\n');
+  var r1 = Rl.runs.find(function (r) { return r.dir === 'EB'; });
+  check('LINEDEF: Line ที่ลากเองสร้างเที่ยว MAS -> HUM ได้', Rl.errors.length === 0 && r1 && r1.origin === 'MAS' && r1.dest === 'HUM', JSON.stringify(Rl.errors) + (r1 ? ' ' + r1.origin + '-' + r1.dest : ''));
+  var Rl2 = FALKO.core.pipeline.generate('PLAN X\nTRIP A LINE NOPE\n  SLOT 07:00 08:00 EVERY 10:00\nEND\n');
+  check('LINE ที่ไม่มีอยู่ -> error', Rl2.errors.some(function (e) { return /ไม่รู้จักสาย/.test(e.msg); }));
+  check('upsertLineDef แทรกก่อน TRIP แรก', /LINEDEF R1 CITY PTH RPR\n\nTRIP A/.test(FALKO.core.codeEdit.upsertLineDef('PLAN X\nTRIP A\nEND', 'R1', 'LINEDEF R1 CITY PTH RPR')));
+  check('setTopLevel แทรก FLEET หลัง PLAN', /PLAN X\nFLEET 9/.test(FALKO.core.codeEdit.setTopLevel('PLAN X\nTRIP A\nEND', 'FLEET', 9)));
+  check('weekday: เลขขบวนรูปแบบ 10VVSS', /^10\d{4}$/.test(eb.trainId), eb.trainId);
+
+  // ความถี่สูงเกินรถ -> ต้องเตือน FLEET
+  var R2 = FALKO.core.pipeline.generate('PLAN X\nFLEET 3\nTRIP A LINE CITY\n SLOT 07:00 09:00 EVERY 5:00\nEND\n');
+  check('FLEET ไม่พอ -> มี error FLEET', R2.errors.some(function (e) { return e.kind === 'FLEET'; }), R2.sched.vehicles.length);
+
+  // headway ชน
+  var R3 = FALKO.core.pipeline.generate('PLAN X\nTRIP A\n SLOT 07:00 07:00 EVERY 5:00\nEND\nTRIP B\n SLOT 07:01 07:01 EVERY 5:00\nEND\n');
+  check('ขบวนห่าง 1 นาที -> conflict HEADWAY', R3.ops.conflicts.some(function (c) { return c.kind === 'HEADWAY'; }));
+
+  // syntax error
+  var R4 = FALKO.core.pipeline.generate('PLAN X\nTRIP A\n SLOT 07:00 EVERY\nEND\nFOO 1\n');
+  check('ไวยากรณ์ผิด -> แจ้งเลขบรรทัด', R4.errors.length >= 2 && R4.errors[0].line === 3, JSON.stringify(R4.errors));
+
+  // simulation delay
+  var R5 = FALKO.core.pipeline.generate(FALKO.data.presets[2].code);
+  check('DELAY 4 นาที -> มีขบวนล่าช้า', R5.sim.summary.delayedRuns >= 1 && R5.sim.summary.maxDelay >= 200, JSON.stringify(R5.sim.summary));
+
+  // FPL round trip
+  var fpl = FALKO.core.fpl.exportFpl(R.model);
+  check('export FPL ขึ้นต้นด้วย V 2', /^V 2\n/.test(fpl));
+  var back = FALKO.core.fpl.importFpl(fpl, 'RT');
+  var R6 = FALKO.core.pipeline.generate(back);
+  check('import FPL ที่ export ออกไป อ่านได้ไม่มี error', R6.model.errors.length === 0, JSON.stringify(R6.model.errors));
+  check('import แล้วจำนวนเที่ยวเท่าเดิม', R6.runs.length === R.runs.length, R6.runs.length + ' vs ' + R.runs.length);
+
+  // WE preset
+  var R7 = FALKO.core.pipeline.generate(FALKO.data.presets[1].code);
+  check('weekend: generate ได้', R7.ok, R7.sched && R7.sched.vehicles.length);
+
+  var failed = results.filter(function (r) { return !r.ok; }).length;
+  document.title = failed ? 'FAIL ' + failed : 'ALL PASS';
+  document.getElementById('dump').textContent =
+    'weekday vehicles: ' + R.sched.vehicles.length + '\n' +
+    'stats: ' + JSON.stringify(R.ops.stats, null, 1) + '\n' +
+    'conflicts: ' + R.ops.conflicts.length + '\n' + R.ops.conflicts.slice(0, 10).map(function (c) { return c.msg; }).join('\n') + '\n\n' +
+    'errors: ' + JSON.stringify(R.errors) + '\n\nFPL export:\n' + fpl;
+</script>
+</body>
+</html>

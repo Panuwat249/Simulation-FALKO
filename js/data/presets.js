@@ -1,0 +1,122 @@
+/*
+ * data/presets.js
+ * ------------------------------------------------------------
+ * แผนตัวอย่างในรูปแบบ "โค้ดแผน" (ดู docs/DSL_REFERENCE.md)
+ * ทุกแผนถอดมาจากไฟล์ .FPL / .exp_fpl จริงในโฟลเดอร์ "แผนปัจจุบัน"
+ *
+ * เพิ่มแผนใหม่: push object { id, title, description, code } ลงใน array นี้
+ */
+FALKO.data.presets = [
+  {
+    id: 'weekday_3_CHW1510851215_130',
+    title: 'วันธรรมดา 3_CHW1510851215_130 (แผนปัจจุบัน)',
+    description: 'ถอดจาก แผนปัจจุบัน/CHW1510851215_130/3_CHW1510851215_130.FPL : ใช้รถ 6 ขบวน, peak เช้า 7:00-8:55 ทุก 8:55 นาที, peak เย็น 17:08-20:08 ทุก 9 นาที',
+    code: [
+      '# ====================================================',
+      '#  แผนวันธรรมดา 3_CHW1510851215_130',
+      '#  ถอดจากไฟล์ FALKO .FPL ของแผนปัจจุบัน',
+      '# ====================================================',
+      'PLAN 3_CHW1510851215_130',
+      'TRAINTYPE city_line_130     # ชนิดรถ (ไฟล์ .zug)',
+      'FLEET 6                     # จำนวนรถที่มีให้ใช้ (F FZ1 city_line_130 6)',
+      'DEPOT DP1 CAPACITY 100',
+      'RUNLEVEL 1                  # ระดับเวลาวิ่ง 1-4 (1 = ตรงกับแผนจริง)',
+      'MINHEADWAY 2:00             # ระยะห่างขั้นต่ำระหว่างขบวนที่ยอมรับได้',
+      'MINTURN 1:00                # เวลากลับหัวรถขั้นต่ำที่ปลายทาง (peak ใช้ PTH 60 วิ)',
+      '',
+      '# ---- เที่ยวหลักทั้งวัน (f HW15101215_130 M1 ...) ----',
+      'TRIP HW15101215_130 LINE CITY',
+      '  SLOT 04:15 05:45 EVERY 15:00',
+      '  SLOT 06:00 06:45 EVERY 9:00',
+      '  SLOT 09:05 12:55 EVERY 10:00',
+      '  SLOT 13:05 14:53 EVERY 12:00',
+      '  SLOT 15:05 16:55 EVERY 10:00',
+      '  SLOT 20:20 23:08 EVERY 12:00',
+      '  SLOT 23:08 23:50 EVERY 15:00',
+      '  SLOT 23:50 24:00 EVERY 10:00',
+      '  DWELL ALL 30',
+      '  DWELL PTH 180',
+      '  DWELL SVB 180',
+      '  OFFSET 29:12              # เที่ยว WB ออกจาก SVB หลังเที่ยว EB ออกจาก PTH 29:12 นาที',
+      'END',
+      '',
+      '# ---- peak เช้า (f HW855_130_79 M0 ...) ----',
+      'TRIP HW855_130_79 LINE CITY',
+      '  SLOT 07:00 08:55:55 EVERY 8:55',
+      '  DWELL ALL 25 EB',
+      '  DWELL ALL 30 WB',
+      '  DWELL PTH 60',
+      '  DWELL SVB 90',
+      '  OFFSET 26:42',
+      'END',
+      '',
+      '# ---- peak เย็น (f HW855_130_1820 M2 ...) ----',
+      'TRIP HW855_130_1820 LINE CITY',
+      '  SLOT 17:08 20:08 EVERY 9:00',
+      '  DWELL ALL 30 EB',
+      '  DWELL ALL 25 WB',
+      '  DWELL PTH 60',
+      '  DWELL SVB 90',
+      '  OFFSET 27:12',
+      'END',
+      ''
+    ].join('\n')
+  },
+  {
+    id: 'weekend_CHW151215_130',
+    title: 'วันหยุด CHW151215_130 (WE)',
+    description: 'ถอดจาก แผนปัจจุบัน/WE (CHW151215_130)/CHW151215_130.FPL : City Line ทุก 15:25 / 12:25 นาที ใช้รถ 5 ขบวน',
+    code: [
+      '# แผนวันหยุด CHW151215_130 (เฉพาะส่วน City Line)',
+      'PLAN CHW151215_130',
+      'TRAINTYPE city_line_120',
+      '# ในไฟล์ FALKO: FZ1 city_line_120 = 5 ขบวน + FZ0 express_140 = 1 ขบวน (รวม 6)',
+      '# แบบจำลองนี้คิดเวลาวิ่ง city_line_120 ช้ากว่า _130 เล็กน้อย จึงต้องใช้ 6 ขบวน',
+      'FLEET 6',
+      'DEPOT DP1 CAPACITY 100',
+      'RUNLEVEL 1',
+      'MINHEADWAY 2:00',
+      'MINTURN 1:00',
+      '',
+      'TRIP HW925_745_925 LINE CITY',
+      '  SLOT 04:44 06:20 EVERY 15:25',
+      '  SLOT 06:28 20:54 EVERY 12:25',
+      '  SLOT 21:03 24:10 EVERY 15:25',
+      '  DWELL ALL 30',
+      '  DWELL PTH 180',
+      '  DWELL SVB 180',
+      'END',
+      ''
+    ].join('\n')
+  },
+  {
+    id: 'sample_peak_7min',
+    title: 'ตัวอย่าง: ลองเพิ่มความถี่ peak เป็นทุก 7 นาที',
+    description: 'แผนทดลอง ใช้ดูว่าถ้าเพิ่มความถี่ต้องใช้รถกี่ขบวน และเกิดปัญหาอะไรบ้าง',
+    code: [
+      '# ตัวอย่างทดลอง: peak ทุก 7 นาที',
+      'PLAN TEST_PEAK_7MIN',
+      'TRAINTYPE city_line_130',
+      'FLEET 9',
+      'DEPOT DP1 CAPACITY 100',
+      'RUNLEVEL 1',
+      'MINHEADWAY 2:00',
+      'MINTURN 1:00',
+      '',
+      'TRIP DAY LINE CITY',
+      '  SLOT 05:00 06:59 EVERY 12:00',
+      '  SLOT 07:00 09:00 EVERY 7:00     # <- peak เช้า',
+      '  SLOT 09:10 16:59 EVERY 12:00',
+      '  SLOT 17:00 20:00 EVERY 7:00     # <- peak เย็น',
+      '  SLOT 20:12 24:00 EVERY 15:00',
+      '  DWELL ALL 30',
+      '  DWELL PTH 180',
+      '  DWELL SVB 180',
+      'END',
+      '',
+      '# จำลองเหตุขัดข้อง: รถเที่ยวแรกหลัง 07:30 ทิศ EB ค้างที่ RKH 4 นาที',
+      'DELAY EB 07:30 RKH 4:00',
+      ''
+    ].join('\n')
+  }
+];

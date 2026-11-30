@@ -1,0 +1,249 @@
+/*
+ * ui/views/tdd.js  Time Distance Diagram (Window > Time Distance Diagram)
+ * ------------------------------------------------------------
+ * ค่าเริ่มต้นวางแกนแบบ FALKO (ภาพ wegzeit.gif): ซ้าย = เวลา [h:m] ไหลลง, บน = สถานี, ล่าง = ระยะทาง [km]
+ * สลับแกนได้ (View > สลับแกน หรือปุ่มบน toolbar / ในหน้าต่าง): เวลาแนวนอน, สถานีแนวตั้ง
+ * ตั้งช่วงเวลาและช่วงสถานีได้ (View > ตั้งค่าแกน... หรือปุ่ม "ตั้งค่าแกน")
+ *
+ * เส้นสี = รถแต่ละคัน, เส้นประเทา = Pull-Out / Pull-In
+ * หลัง Simulation > Start (F6): ขบวนที่ล่าช้าแสดงเวลาจริงเป็นเส้นแดง
+ * ล้อเมาส์ = ซูมแกนเวลา, ลาก = เลื่อนเวลา, Page Up/Down = เลื่อนทีละหน้าจอ, ชี้ = รายละเอียด
+ */
+FALKO.ui.views = FALKO.ui.views || {};
+FALKO.ui.views.tdd = (function () {
+  var D = FALKO.ui.dom, T = FALKO.core.time, h = D.h;
+  var wrap, canvas, tip, legend, bar, app, R = null, st = null;
+  var view = { t0: 6 * 3600, t1: 9 * 3600, orient: 'v', s0: 0, s1: FALKO.data.stations.length - 1, depot: true, labels: true };
+  var history = [], segs = [];
+  var ORIENT_KEY = 'falko-sim.tdd.orient';
+
+  function mount(el, appApi) {
+    app = appApi;
+    try { var o = localStorage.getItem(ORIENT_KEY); if (o === 'h' || o === 'v') view.orient = o; } catch (e) { /* ข้าม */ }
+    bar = h('div', { class: 'axis-bar' });
+    canvas = h('canvas', { role: 'img', 'aria-label': 'Time Distance Diagram ของทุกขบวน ดูตัวเลขได้ที่เมนู List > Operative Timetable' });
+    tip = h('div', { class: 'fk-tip', hidden: true });
+    wrap = h('div', { style: 'position:relative' }, [canvas, tip]);
+    legend = h('div', { class: 'fk-legend' });
+    el.appendChild(bar); el.appendChild(wrap); el.appendChild(legend);
+    el.appendChild(h('div', { class: 'fk-hint', text: 'ล้อเมาส์ = ซูมแกนเวลา, ลาก = เลื่อนเวลา, Page Up/Down = เลื่อนทีละหน้า, View > สลับแกน / ตั้งค่าแกน' }));
+    renderBar();
+
+    canvas.addEventListener('wheel', function (ev) {
+      ev.preventDefault();
+      var t = tAt(ev.offsetX, ev.offsetY), f = ev.deltaY > 0 ? 1.2 : 1 / 1.2;
+      var span = clampSpan((view.t1 - view.t0) * f), ratio = (t - view.t0) / (view.t1 - view.t0);
+      view.t0 = t - span * ratio; view.t1 = view.t0 + span; draw();
+    }, { passive: false });
+    var drag = null;
+    canvas.addEventListener('pointerdown', function (ev) { drag = { x: ev.clientX, y: ev.clientY, t0: view.t0, t1: view.t1 }; canvas.setPointerCapture(ev.pointerId); });
+    canvas.addEventListener('pointermove', function (ev) {
+      if (drag) {
+        var px = view.orient === 'v' ? ev.clientY - drag.y : ev.clientX - drag.x;
+        var dt = px / timeLen() * (drag.t1 - drag.t0); view.t0 = drag.t0 - dt; view.t1 = drag.t1 - dt; draw(); return;
+      }
+      hover(ev.offsetX, ev.offsetY);
+    });
+    canvas.addEventListener('pointerup', function () { drag = null; });
+    canvas.addEventListener('pointerleave', function () { tip.hidden = true; });
+    window.addEventListener('resize', function () { if (!D.$('view-tdd').hidden) draw(); });
+  }
+
+  function renderBar() {
+    bar.innerHTML = '';
+    var sts = FALKO.data.stations;
+    bar.appendChild(h('span', { text: 'แกน:' }));
+    bar.appendChild(D.segmented([{ value: 'v', label: 'เวลาแนวตั้ง (FALKO)' }, { value: 'h', label: 'เวลาแนวนอน' }], view.orient, function (v) { setOrient(v); }, 'การวางแกน'));
+    bar.appendChild(h('span', { text: 'ช่วง ' + T.fmt(view.t0, false) + '-' + T.fmt(view.t1, false) + ' | ' + sts[view.s0].code + '-' + sts[view.s1].code }));
+    bar.appendChild(h('button', { class: 'btn btn-sm', type: 'button', onclick: axisDialog }, ['ตั้งค่าแกน...']));
+  }
+
+  /* ---------- การแปลงพิกัด (รองรับทั้ง 2 แบบ) ---------- */
+  function M() { return view.orient === 'v' ? { l: 58, r: 26, t: 30, b: 32 } : { l: 64, r: 56, t: 30, b: 16 }; }
+  function clampSpan(s) { return Math.min(22 * 3600, Math.max(900, s)); }
+  function height() { var g = D.$('graphic'); return Math.max(view.orient === 'v' ? 440 : 380, (g ? g.clientHeight : 600) - 190); }
+  function plotW() { var m = M(); return wrap.clientWidth - m.l - m.r; }
+  function plotH() { var m = M(); return height() - m.t - m.b; }
+  function timeLen() { return view.orient === 'v' ? plotH() : plotW(); }
+  function kmLen() { return view.orient === 'v' ? plotW() : plotH(); }
+  function k0() { return FALKO.data.stations[view.s0].km; }
+  function k1() { return FALKO.data.stations[view.s1].km; }
+  function fk(km) { return (km - k0()) / Math.max(0.01, k1() - k0()); }
+  function ft(t) { return (t - view.t0) / (view.t1 - view.t0); }
+  function pos(km, t) {
+    var m = M();
+    return view.orient === 'v' ? [m.l + fk(km) * plotW(), m.t + ft(t) * plotH()] : [m.l + ft(t) * plotW(), m.t + fk(km) * plotH()];
+  }
+  function tAt(x, y) { var m = M(); return view.t0 + (view.orient === 'v' ? (y - m.t) / plotH() : (x - m.l) / plotW()) * (view.t1 - view.t0); }
+  function kmOf(code) { var s = FALKO.data.stationByCode(code); return s ? s.km : FALKO.data.depots[code].km; }
+
+  function rawPoints(stops) {
+    var pts = [];
+    stops.forEach(function (s) {
+      var km = kmOf(s.st);
+      if (s.arr != null) pts.push([km, s.arr]);
+      if (s.dep != null && s.dep !== s.arr) pts.push([km, s.dep]);
+    });
+    return pts;
+  }
+
+  function render(result, state) { R = result; st = state; if (!D.$('view-tdd').hidden) draw(); }
+
+  function draw() {
+    if (!wrap || !wrap.clientWidth) return;
+    renderBar();
+    var Wd = wrap.clientWidth, H = height(), dpr = window.devicePixelRatio || 1, m = M();
+    canvas.width = Wd * dpr; canvas.height = H * dpr; canvas.style.height = H + 'px';
+    var g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, H);
+    segs = [];
+    var cGrid = D.cssVar('--c-axis'), cText = D.cssVar('--c-text-2'), cMuted = D.cssVar('--c-text-muted'), font = D.cssVar('--font-ui');
+    var vert = view.orient === 'v';
+
+    g.strokeStyle = cText; g.lineWidth = 1; g.strokeRect(m.l + .5, m.t + .5, plotW(), plotH());
+    g.setLineDash([3, 3]); g.strokeStyle = cGrid; g.font = '12px ' + font;
+    // เส้นสถานี
+    FALKO.data.stations.forEach(function (s, i) {
+      if (i < view.s0 || i > view.s1) return;
+      var p = pos(s.km, view.t0);
+      g.fillStyle = cText; g.beginPath();
+      if (vert) { var x = Math.round(p[0]) + .5; g.moveTo(x, m.t); g.lineTo(x, m.t + plotH()); g.stroke(); g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(s.code, x, m.t - 6); }
+      else { var y = Math.round(p[1]) + .5; g.moveTo(m.l, y); g.lineTo(m.l + plotW(), y); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(s.code, m.l - 8, y); }
+    });
+    // แกนระยะทาง km
+    g.fillStyle = cMuted;
+    var kmStep = (k1() - k0()) > 12 ? 5 : (k1() - k0()) > 4 ? 2 : 1;
+    for (var km = Math.ceil(k0() / kmStep) * kmStep; km <= k1() + 1e-6; km += kmStep) {
+      var q = pos(km, view.t1);
+      if (vert) { g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(km + ' km', q[0], m.t + plotH() + 6); }
+      else { g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(km + ' km', m.l + plotW() + 6, q[1]); }
+    }
+    // แกนเวลา
+    var span = view.t1 - view.t0, pxPerSec = timeLen() / span;
+    var step = [300, 600, 900, 1800, 3600, 7200].find(function (x) { return x * pxPerSec >= (vert ? 26 : 52); }) || 7200;
+    g.fillStyle = cText;
+    for (var t = Math.ceil(view.t0 / step) * step; t <= view.t1; t += step) {
+      var r = pos(k0(), t), lab = T.fmt(t, false).replace(/^0/, '');
+      g.beginPath();
+      if (vert) { var yy = Math.round(r[1]) + .5; g.moveTo(m.l, yy); g.lineTo(m.l + plotW(), yy); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(lab, m.l - 6, yy); }
+      else { var xx = Math.round(r[0]) + .5; g.moveTo(xx, m.t); g.lineTo(xx, m.t + plotH()); g.stroke(); g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(lab, xx, m.t - 6); }
+    }
+    g.setLineDash([]);
+
+    if (!R || !R.sched) { g.textAlign = 'center'; g.fillStyle = cMuted; g.fillText('ยังไม่มีตาราง: Construction > Generate operative Timetable (F5)', Wd / 2, H / 2); legend.innerHTML = ''; return; }
+
+    g.save(); g.beginPath(); g.rect(m.l, m.t, plotW(), plotH()); g.clip();
+    var simOn = st && st.simulated && R.sim;
+    R.sched.allRuns.forEach(function (run) {
+      if (run.arr < view.t0 - 900 || run.dep > view.t1 + 900) return;
+      var depot = run.type !== 'SERVICE';
+      if (depot && !view.depot) return;
+      var a = simOn ? R.sim.actual[run.trainId] : null, delayed = a && (a.delayEnd > 1 || a.delayStart > 1);
+      var vs = D.vehicleStyle(run.vehicle);
+      var pts = rawPoints(run.stops).map(function (p) { return pos(p[0], p[1]); });
+      g.lineWidth = depot ? 1 : delayed ? 1 : 1.8;
+      g.strokeStyle = depot ? D.cssVar('--c-depot-run') : vs.color;
+      g.globalAlpha = delayed ? .45 : 1; g.setLineDash(depot ? [4, 3] : vs.dash);
+      g.beginPath();
+      pts.forEach(function (p, i) { if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); if (i > 0) segs.push({ x1: pts[i - 1][0], y1: pts[i - 1][1], x2: p[0], y2: p[1], run: run }); });
+      g.stroke(); g.globalAlpha = 1;
+      if (delayed) {
+        g.strokeStyle = D.cssVar('--c-actual'); g.lineWidth = 2; g.setLineDash([]);
+        var ap = rawPoints(a.stops).map(function (p) { return pos(p[0], p[1]); });
+        g.beginPath(); ap.forEach(function (p, i) { if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }); g.stroke();
+      }
+      if (view.labels && !depot && span <= 2.5 * 3600 && run.stops[0].dep >= view.t0) {
+        g.setLineDash([]); g.fillStyle = cText; g.font = '10px ' + D.cssVar('--font-mono');
+        g.textAlign = 'left'; g.textBaseline = 'bottom';
+        g.fillText(run.trainId, pts[0][0] + 3, pts[0][1] - 2);
+      }
+    });
+    g.setLineDash([]);
+    (R.ops ? R.ops.conflicts : []).forEach(function (c) {
+      if (c.time < view.t0 || c.time > view.t1 || !FALKO.data.stationByCode(c.station)) return;
+      var p = pos(kmOf(c.station), c.time);
+      g.strokeStyle = D.cssVar('--c-crit'); g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 8, 0, Math.PI * 2); g.stroke();
+    });
+    g.restore();
+    drawLegend(simOn);
+  }
+
+  function drawLegend(simOn) {
+    legend.innerHTML = '';
+    R.sched.vehicles.forEach(function (v) { var s = D.vehicleStyle(v.idx); legend.appendChild(h('span', {}, [h('i', { class: s.dash.length ? 'dash' : '', style: 'border-color:' + s.color }), 'Train ' + v.name])); });
+    if (view.depot) legend.appendChild(h('span', {}, [h('i', { class: 'dash', style: 'border-color:' + D.cssVar('--c-depot-run') }), 'Pull-Out / Pull-In']));
+    if (simOn) legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + D.cssVar('--c-actual') }), 'Simulated (ล่าช้า)']));
+  }
+
+  function distSeg(px, py, s) {
+    var dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = dx * dx + dy * dy;
+    var t = L ? Math.max(0, Math.min(1, ((px - s.x1) * dx + (py - s.y1) * dy) / L)) : 0;
+    return Math.hypot(px - (s.x1 + t * dx), py - (s.y1 + t * dy));
+  }
+  function hover(x, y) {
+    var best = null, bd = 10;
+    segs.forEach(function (s) { var d = distSeg(x, y, s); if (d < bd) { bd = d; best = s; } });
+    if (!best) { tip.hidden = true; return; }
+    var r = best.run, a = R.sim && R.sim.actual[r.trainId];
+    var type = { SERVICE: 'Regular Trip', PULL_OUT: 'Pull-Out Trip', PULL_IN: 'Pull-In Trip' }[r.type];
+    tip.innerHTML = '<b class="mono">' + r.trainId + '</b> &nbsp;Train ' + (10 + r.vehicle) + '<br>' + type + ' · ' + D.esc(r.trip) + ' · ' + r.dir +
+      '<br>' + r.origin + ' ' + T.fmt(r.dep) + ' &rarr; ' + r.dest + ' ' + T.fmt(r.arr) +
+      (st && st.simulated && a && a.delayEnd > 1 ? '<br>Simulated: ล่าช้า ' + T.fmtDur(a.delayEnd) : '') + '<br>เวลาที่ชี้ ' + T.fmt(tAt(x, y));
+    tip.hidden = false;
+    var tx = x + 14, ty = y + 14;
+    if (tx + 230 > wrap.clientWidth) tx = x - 240;
+    if (ty + 120 > height()) ty = y - 130;
+    tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+  }
+
+  /* ---- คำสั่งจากเมนู View / คีย์ลัด ---- */
+  function pushHist() { history.push({ t0: view.t0, t1: view.t1 }); if (history.length > 10) history.shift(); }
+  function zoomIn() { pushHist(); var c = (view.t0 + view.t1) / 2, s = clampSpan((view.t1 - view.t0) / 2); view.t0 = c - s / 2; view.t1 = c + s / 2; draw(); }
+  function unzoom() { var p = history.pop(); if (p) { view.t0 = p.t0; view.t1 = p.t1; } else { var c = (view.t0 + view.t1) / 2, s = clampSpan((view.t1 - view.t0) * 2); view.t0 = c - s / 2; view.t1 = c + s / 2; } draw(); }
+  function full() {
+    pushHist(); view.s0 = 0; view.s1 = FALKO.data.stations.length - 1;
+    if (R && R.sched && R.sched.allRuns.length) {
+      view.t0 = Math.floor(Math.min.apply(null, R.sched.allRuns.map(function (r) { return r.dep; })) / 1800) * 1800;
+      view.t1 = Math.ceil(Math.max.apply(null, R.sched.allRuns.map(function (r) { return r.arr; })) / 1800) * 1800;
+    } else { view.t0 = 4 * 3600; view.t1 = 25 * 3600; }
+    draw();
+  }
+  function page(dir) { var s = view.t1 - view.t0; view.t0 += dir * s * .9; view.t1 += dir * s * .9; draw(); }
+  function setRange(t0, t1) { pushHist(); view.t0 = t0; view.t1 = t1; draw(); }
+  function setOrient(o) { view.orient = o; try { localStorage.setItem(ORIENT_KEY, o); } catch (e) { /* ข้าม */ } draw(); if (app) app.refresh(); }
+  function swapAxes() { setOrient(view.orient === 'v' ? 'h' : 'v'); }
+
+  function axisDialog() {
+    var sts = FALKO.data.stations, o = view.orient, s0 = view.s0, s1 = view.s1;
+    var t0I = h('input', { class: 'input', value: T.fmt(view.t0, false) }), t1I = h('input', { class: 'input', value: T.fmt(view.t1, false) });
+    var depC = h('input', { type: 'checkbox' }); depC.checked = view.depot;
+    var labC = h('input', { type: 'checkbox' }); labC.checked = view.labels;
+    var opts = sts.map(function (s, i) { return { value: i, label: s.code }; });
+    function row(l, c, help) { return h('div', { class: 'dlg-grid two' }, [h('label', { style: 'font-size:13px;font-weight:500', text: l }), h('div', { class: 'field' }, [c, help ? h('div', { class: 'help', text: help }) : null])]); }
+    var err = h('div');
+    FALKO.ui.dialog.open({ title: 'Input: Parameter for Time Distance Diagram', width: '720px', body: h('div', { style: 'display:grid;gap:12px' }, [
+      row('การวางแกน', D.segmented([{ value: 'v', label: 'เวลาแนวตั้ง / สถานีแนวนอน (FALKO)' }, { value: 'h', label: 'เวลาแนวนอน / สถานีแนวตั้ง' }], o, function (v) { o = v; }, 'แกน')),
+      row('เวลาเริ่ม [h:m]', t0I), row('เวลาสิ้นสุด [h:m]', t1I, 'เกิน 24:00 ได้ เช่น 25:00'),
+      row('สถานีเริ่ม (Path)', D.segmented(opts, s0, function (v) { s0 = v; }, 'สถานีเริ่ม')),
+      row('สถานีสุดท้าย (Path)', D.segmented(opts, s1, function (v) { s1 = v; }, 'สถานีสุดท้าย')),
+      row('แสดง', h('div', { style: 'display:grid;gap:6px' }, [h('label', { class: 'check' }, [depC, 'เที่ยว Pull-Out / Pull-In']), h('label', { class: 'check' }, [labC, 'เลขขบวน (ตอนซูมไม่เกิน 2.5 ชม.)'])])),
+      err
+    ]), buttons: [{ label: 'OK', primary: true, action: function () {
+      var a = T.parseClock(t0I.value), b = T.parseClock(t1I.value);
+      err.innerHTML = '';
+      if (isNaN(a) || isNaN(b) || b - a < 900) { err.appendChild(D.msgItem('error', 'เวลาไม่ถูกต้อง หรือช่วงสั้นกว่า 15 นาที')); return false; }
+      if (s1 <= s0) { err.appendChild(D.msgItem('error', 'สถานีสุดท้ายต้องอยู่หลังสถานีเริ่ม')); return false; }
+      pushHist(); view.t0 = a; view.t1 = b; view.s0 = s0; view.s1 = s1; view.depot = depC.checked; view.labels = labC.checked;
+      setOrient(o);
+    } }, { label: 'Cancel' }] });
+  }
+
+  function head(R, state) {
+    var sts = FALKO.data.stations;
+    return '<b>View:</b> Time Distance Diagram &nbsp; <b>Paths:</b> ' + sts[view.s0].code + '-' + sts[view.s1].code + ' &nbsp; <b>Type of Timetable:</b> ' + (state.simulated ? 'Simulated' : 'Operative') +
+      ' &nbsp; <b>Project:</b> SARL &nbsp; <b>Scenario:</b> ' + D.esc(R && R.model ? R.model.plan : '<undefined>') +
+      '<br><b>Units:</b> ' + (view.orient === 'v' ? 'left [h:m] &nbsp; top [Station] &nbsp; bottom [Distances km]' : 'top [h:m] &nbsp; left [Station] &nbsp; right [Distances km]');
+  }
+
+  return { ids: ['tdd'], mount: mount, render: render, show: draw, head: head, zoomIn: zoomIn, unzoom: unzoom, full: full, page: page, setRange: setRange,
+           swapAxes: swapAxes, axisDialog: axisDialog, getOrient: function () { return view.orient; } };
+})();
