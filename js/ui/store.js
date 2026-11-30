@@ -18,7 +18,8 @@ FALKO.ui.store = (function () {
     if (t) document.documentElement.setAttribute('data-theme', t);
   }
   function toggleTheme() {
-    var cur = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    // ค่าเริ่มต้น = สว่าง (ไม่ตามธีมของ Windows) ; จะเป็นมืดเฉพาะเมื่อผู้ใช้กดสลับเอง
+    var cur = document.documentElement.getAttribute('data-theme') || 'light';
     var next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     set('theme', next);

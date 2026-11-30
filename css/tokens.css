@@ -83,19 +83,7 @@
   --c-node-off: #9a9a9a;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --c-page: #0d0d0d; --c-surface: #1a1a19; --c-surface-2: #232321; --c-surface-3: #2e2e2b; --c-code-bg: #141413;
-    --c-text: #f0efec; --c-text-2: #c3c2b7; --c-text-muted: #9c9a93; --c-grid: #2c2c2a; --c-axis: #383835; --c-border: #34342f;
-    --c-accent: #3987e5; --c-accent-hover: #5598e7; --c-accent-ink: #0b0b0b; --c-focus: #5598e7;
-    --c-good: #0ca30c; --c-good-bg: #10260f; --c-warn: #fab219; --c-warn-bg: #2b2108; --c-crit: #e66767; --c-crit-bg: #2e1414;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
-    --c-actual: #e66767;
-    --c-desk: #0b0d10; --c-titlebar-1: #183d75; --c-titlebar-2: #2a5ea8; --c-chrome: #1c1d20; --c-chrome-2: #26272b; --c-canvas: #141416;
-    --c-station: #6f9cff; --c-track: #b9b9b9; --c-signal: #ff5a5f; --c-node-set: #3cc35c; --c-node-trip: #6f9cff; --c-node-off: #6a6a6a;
-  }
-}
+/* ธีมมืด: ใช้เฉพาะเมื่อผู้ใช้กดปุ่มสลับธีมเอง (ค่าเริ่มต้นเป็นธีมสว่างเสมอ ไม่ตามธีมของระบบ) */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --c-page: #0d0d0d; --c-surface: #1a1a19; --c-surface-2: #232321; --c-surface-3: #2e2e2b; --c-code-bg: #141413;
