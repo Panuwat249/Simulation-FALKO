@@ -217,6 +217,15 @@
   var LNt = FALKO.core.expand.lineNames({ trips: [{ dir: 'EB' }, { dir: 'WB' }, { dir: 'BOTH' }] });
   check('lineNames: L0 / L1 / L2+L3', LNt[0].EB === 'L0' && !LNt[0].WB && LNt[1].WB === 'L1' && LNt[2].EB === 'L2' && LNt[2].WB === 'L3', JSON.stringify(LNt));
 
+  // เที่ยวออก depot ไป SVB: depot ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น -> ต้องไป PTH กลับหัวก่อน
+  var RD = FALKO.core.pipeline.generate('PLAN D\nFLEET 6\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 06:00 08:00 EVERY 15:00\n OFFSET 0\nEND\n');
+  var vSvb = RD.sched.vehicles.find(function (v) { return v.runs[1].type === 'PULL_OUT'; });
+  check('Pull-Out ไป SVB: DP1 -> PTH (กลับหัว) -> SVB ไม่กระโดดไป RKH', vSvb && vSvb.runs[0].stops.map(function (s) { return s.st; }).join('>') === 'DP1>MAS>RPR>PTH' &&
+    vSvb.runs[1].positioning && vSvb.runs[1].stops[0].st === 'PTH' && vSvb.runs[1].stops[vSvb.runs[1].stops.length - 1].st === 'SVB' && vSvb.runs[2].type === 'SERVICE',
+    vSvb && vSvb.runs.slice(0, 3).map(function (r) { return r.type + ' ' + r.stops[0].st + '>' + r.stops[r.stops.length - 1].st; }).join(' | '));
+  var noRkhDepot = RD.sched.allRuns.every(function (r) { if (r.type === 'SERVICE') return true; var c = r.stops.map(function (s) { return s.st; }); var k = c.indexOf('DP1'); return k < 0 || (c[k + 1] || c[k - 1]) === 'MAS'; });
+  check('เที่ยว depot ทุกเที่ยวเข้า/ออก DP1 ทาง MAS เท่านั้น', noRkhDepot);
+
   // Scenario ว่าง (ไม่มี TRIP) ไม่ใช่ error
   var RE = FALKO.core.pipeline.generate('PLAN EMPTY\nFLEET 6\n');
   check('แผนว่าง: ไม่มี error, empty = true', RE.errors.length === 0 && RE.empty === true, JSON.stringify(RE.errors));

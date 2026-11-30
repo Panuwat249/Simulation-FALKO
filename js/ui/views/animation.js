@@ -91,6 +91,7 @@ FALKO.ui.views.animation = (function () {
     // เที่ยว depot: สถานีต้น/ปลายทางใช้ชานชาลาเดียวกับเที่ยว Service ที่ต่อกัน (ไม่กระโดดไปอีกราง)
     var adj = svc ? null : adjService.get(run);
     function pf(s0, typ) {
+      if (s0.plat) return s0.plat;   // ชานชาลาที่กำหนดในเที่ยว depot (กลับหัวที่ PTH)
       if (adj && s0.st === adj.code) return TP.stationPlatform(R.model, adj.line, adj.dir, s0.st, false);
       return platOf(s0.st, run.dir, typ, ln);
     }
@@ -147,10 +148,15 @@ FALKO.ui.views.animation = (function () {
         if (loc) { found = { run: run, loc: loc }; break; }
         var next = v.runs[i + 1], stp = stopsFor(run);
         if (next && a.t > stp[stp.length - 1].arr && a.t < stopsFor(next)[0].dep) {
-          if (run.type === 'PULL_IN') found = { depot: true };
+          if (run.type === 'PULL_IN' && stp[stp.length - 1].depot) found = { depot: true };
           else {
-            var nt = FALKO.core.expand.lineDef(run.line, R.model).nodeType;
-            var wl = atPlatform(platOf(run.dest, run.dir, nt, run.type === 'SERVICE' ? run.line : null), run.dir, run.dest);
+            // รอที่ปลายทาง: ใช้ชานชาลาของเที่ยวถัดไป (ที่จะออก) ให้ตรงกับเส้นทางที่กำหนด
+            var ns = stopsFor(next)[0], wp;
+            if (ns.plat) wp = ns.plat;
+            else if (next.type === 'SERVICE') wp = platOf(ns.st, next.dir, FALKO.core.expand.lineDef(next.line, R.model).nodeType, next.line);
+            else if (run.type === 'SERVICE') wp = platOf(run.dest, run.dir, FALKO.core.expand.lineDef(run.line, R.model).nodeType, run.line);
+            else wp = platOf(run.dest, run.dir, 'city');
+            var wl = atPlatform(wp, next.dir, run.dest);
             found = { wait: run.dest, run: run, next: next, loc: wl };
           }
           break;

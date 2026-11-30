@@ -77,8 +77,9 @@ FALKO.core.operational = (function () {
     var ev = [];
     vehicles.forEach(function (v) {
       v.runs.forEach(function (r) {
-        if (r.type === 'PULL_OUT') ev.push([r.dep, -1]);
-        if (r.type === 'PULL_IN') ev.push([r.arr, 1]);
+        // นับเฉพาะท่อนที่ออกจาก/เข้า depot จริง (ท่อนวิ่งเปล่า PTH-SVB ไม่นับ)
+        if (r.type === 'PULL_OUT' && r.stops[0].depot) ev.push([r.dep, -1]);
+        if (r.type === 'PULL_IN' && r.stops[r.stops.length - 1].depot) ev.push([r.arr, 1]);
       });
     });
     ev.sort(function (a, b) { return a[0] - b[0]; });
@@ -149,7 +150,7 @@ FALKO.core.operational = (function () {
       v.runs.forEach(function (r, i) {
         if (from == null) from = r.dep;
         var next = v.runs[i + 1];
-        if (r.type === 'PULL_IN' || !next) { res.push({ v: v, from: from, to: r.arr }); from = null; }
+        if ((r.type === 'PULL_IN' && r.stops[r.stops.length - 1].depot) || !next) { res.push({ v: v, from: from, to: r.arr }); from = null; }
       });
     });
     return res;

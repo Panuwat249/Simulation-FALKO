@@ -26,43 +26,68 @@ FALKO.core.scheduling = (function () {
     return Math.max(model.minTurn, tt.turnSec, run.termDwell || 0);
   }
 
-  /* เที่ยว depot: เส้นทาง node และสถานีที่วิ่งผ่าน */
-  function depotRun(model, kind, terminal, time, errors) {
+  /*
+   * เที่ยว depot ตามรางจริง (ARL_Mainline.geo): ทางเข้า-ออก depot DP1 ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น
+   * (จาก depot ไปทาง RKH/SVB ตรง ๆ ไม่ได้ ต้องกลับหัว) จึงเป็น
+   *   ออกไป PTH : DP1 -> MAS -> RPR -> PTH                                   (WB)
+   *   ออกไป SVB : DP1 -> MAS -> RPR -> PTH (กลับหัว) -> RPR -> ... -> SVB   (WB แล้ว EB, ไม่รับผู้โดยสาร)
+   *   เข้าจาก PTH: PTH -> RPR -> MAS -> DP1                                   (EB)
+   *   เข้าจาก SVB: SVB -> ... -> RPR -> PTH (กลับหัว) -> RPR -> MAS -> DP1  (WB แล้ว EB)
+   * คืน array ของเที่ยว (1 หรือ 2 ท่อน) ; ท่อนวิ่งเปล่าระหว่าง PTH-SVB มี positioning = true
+   * time = เวลาถึงปลายทาง (OUT) หรือเวลาออกจากปลายทาง (IN)
+   */
+  var MAIN_NODES = [101, 102, 2103, 104, 2105, 106, 107, 2108], MAIN_CODES = ['PTH', 'RPR', 'MAS', 'RKH', 'HUM', 'BTC', 'LKB', 'SVB'];
+  function depotRuns(model, kind, terminal, time, errors) {
     var dp = FALKO.data.depots[model.depot.code];
-    var seg = FALKO.core.expand.segTime;
-    var st = FALKO.data.stationByCode;
-    var nodes, codes;
-    // ทิศ WB (มุ่ง PTH) ออกทาง node 151, ทิศ EB (มุ่ง SVB) ออกทาง node 150
-    if (kind === 'OUT' && terminal === 'PTH') { nodes = [dp.nodeWB, 2103, 102, 101]; codes = ['DP', 'MAS', 'RPR', 'PTH']; }
-    else if (kind === 'OUT' && terminal === 'SVB') { nodes = [dp.nodeEB, 104, 2105, 106, 107, 2108]; codes = ['DP', 'RKH', 'HUM', 'BTC', 'LKB', 'SVB']; }
-    else if (kind === 'IN' && terminal === 'PTH') { nodes = [101, 102, 2103, dp.nodeEB]; codes = ['PTH', 'RPR', 'MAS', 'DP']; }
-    else if (kind === 'IN' && terminal === 'SVB') { nodes = [2108, 107, 106, 2105, 104, dp.nodeWB]; codes = ['SVB', 'LKB', 'BTC', 'HUM', 'RKH', 'DP']; }
-    else {
-      // ต้นทาง/ปลายทางอื่น (เช่น MAS ของสาย Express) : ประมาณจาก MAS
-      nodes = kind === 'OUT' ? [dp.nodeWB, 2103] : [2103, dp.nodeEB]; codes = kind === 'OUT' ? ['DP', terminal] : [terminal, 'DP'];
+    var outPth = { nodes: [dp.nodeWB, 2103, 102, 101], codes: ['DP', 'MAS', 'RPR', 'PTH'], dir: 'WB' };
+    var inPth = { nodes: [101, 102, 2103, dp.nodeEB], codes: ['PTH', 'RPR', 'MAS', 'DP'], dir: 'EB' };
+    var eb = { nodes: MAIN_NODES, codes: MAIN_CODES, dir: 'EB' };
+    var wb = { nodes: MAIN_NODES.slice().reverse(), codes: MAIN_CODES.slice().reverse(), dir: 'WB' };
+    var turn = turnTime(model, {});
+    if (terminal === 'PTH' || terminal === 'SVB') {
+      if (kind === 'OUT') {
+        if (terminal === 'PTH') return [mk(model, 'OUT', outPth, time, true, errors)];
+        var b = mk(model, 'OUT', eb, time, true, errors);                  // PTH -> SVB วิ่งเปล่า
+        var a = mk(model, 'OUT', outPth, b.dep - turn, true, errors);      // depot -> PTH
+        b.positioning = true;
+        // กลับหัวที่ชานชาลา PTH ฝั่ง EB (ชานชาลาที่ออกไป SVB) ; plat = ชานชาลาที่ใช้จริง (animation)
+        a.stops[a.stops.length - 1].plat = 'PTH_EB'; b.stops[0].plat = 'PTH_EB';
+        return [a, b];
+      }
+      if (terminal === 'PTH') return [mk(model, 'IN', inPth, time, false, errors)];
+      var c = mk(model, 'IN', wb, time, false, errors);                    // SVB -> PTH วิ่งเปล่า
+      var d = mk(model, 'IN', inPth, c.arr + turn, false, errors);         // PTH -> depot
+      c.positioning = true;
+      c.stops[c.stops.length - 1].plat = 'PTH_WB'; d.stops[0].plat = 'PTH_WB';
+      return [c, d];
     }
-    var times = [0];
+    // ต้นทาง/ปลายทางอื่น (เช่น MAS ของสาย Express) : ประมาณจาก MAS
+    var o = kind === 'OUT' ? { nodes: [dp.nodeWB, 2103], codes: ['DP', terminal], dir: 'WB' } : { nodes: [2103, dp.nodeEB], codes: [terminal, 'DP'], dir: 'EB' };
+    return [mk(model, kind, o, time, kind === 'OUT', errors)];
+  }
+  /* สร้างเที่ยว depot 1 ท่อนตามเส้นทาง p ; atEnd = time คือเวลาถึงปลาย (ไม่งั้นเป็นเวลาออก) */
+  function mk(model, kind, p, time, atEnd, errors) {
+    var seg = FALKO.core.expand.segTime, times = [0];
     // ตัวคูณชนิดรถ/TSR ของเที่ยว depot: ใช้ค่าเฉลี่ยทั้งสาย (PTH -> SVB)
     var df = FALKO.core.expand.pairFactor(model, 'PTH', 'SVB', 'EB', 'city');
-    for (var i = 1; i < nodes.length; i++) times.push(times[i - 1] + seg(model, nodes[i - 1], nodes[i], errors) * df - (i < nodes.length - 1 ? model.passBonus : 0));
-    var total = times[times.length - 1];
-    var dep = kind === 'OUT' ? time - total : time;
-    var stops = codes.map(function (c, i) {
+    for (var i = 1; i < p.nodes.length; i++) times.push(times[i - 1] + seg(model, p.nodes[i - 1], p.nodes[i], errors) * df - (i < p.nodes.length - 1 ? model.passBonus : 0));
+    var total = times[times.length - 1], dep = atEnd ? time - total : time, n = p.codes.length;
+    var stops = p.codes.map(function (c, i) {
       var t = dep + times[i];
-      return { st: c === 'DP' ? model.depot.code : c, arr: i === 0 ? null : t, dep: i === codes.length - 1 ? null : t, pass: i > 0 && i < codes.length - 1, depot: c === 'DP' };
+      return { st: c === 'DP' ? model.depot.code : c, arr: i === 0 ? null : t, dep: i === n - 1 ? null : t, pass: i > 0 && i < n - 1, depot: c === 'DP' };
     });
-    var dir = (kind === 'OUT' && terminal === 'PTH') || (kind === 'IN' && terminal === 'SVB') ? 'WB' : 'EB';
     return { type: kind === 'OUT' ? 'PULL_OUT' : 'PULL_IN', trip: kind === 'OUT' ? 'ออกจาก depot' : 'เข้า depot',
-             line: 'DEPOT', dir: dir, origin: stops[0].st, dest: stops[stops.length - 1].st,
+             line: 'DEPOT', dir: p.dir, origin: stops[0].st, dest: stops[n - 1].st,
              dep: dep, arr: dep + total, stops: stops, termDwell: 0 };
   }
+  /* เวลาตั้งแต่เริ่มท่อนแรกถึงจบท่อนสุดท้าย */
+  function span(runs) { return runs[runs.length - 1].arr - runs[0].dep; }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   /* เวลาที่ใช้ส่งรถเข้า depot แล้วออกกลับมาที่สถานีเดิม (รวมเวลาเผื่อ) */
   function depotRoundTrip(model, code, errors) {
-    var a = depotRun(model, 'IN', code, 0, errors), b = depotRun(model, 'OUT', code, 0, errors);
-    return (a.arr - a.dep) + (b.arr - b.dep) + AFTER_SERVICE + PREP_BEFORE_SERVICE + 300;
+    return span(depotRuns(model, 'IN', code, 0, errors)) + span(depotRuns(model, 'OUT', code, 0, errors)) + AFTER_SERVICE + PREP_BEFORE_SERVICE + 300;
   }
 
   /*
@@ -138,19 +163,19 @@ FALKO.core.scheduling = (function () {
     // PULLINOUT NONE: ไม่สร้างเที่ยว depot (รถโผล่/หายไปจากสายทางเอง เหมือน FALKO)
     vehicles.forEach(function (v) {
       var list = [], svc = v.runs;
-      if (withDepot) list.push(depotRun(model, 'OUT', svc[0].origin, svc[0].dep - PREP_BEFORE_SERVICE, errors));
+      if (withDepot) list = list.concat(depotRuns(model, 'OUT', svc[0].origin, svc[0].dep - PREP_BEFORE_SERVICE, errors));
       for (var i = 0; i < svc.length; i++) {
         list.push(svc[i]);
         var next = svc[i + 1];
         if (next && withDepot) {
           var idle = next.dep - svc[i].arr;
           if (idle > model.idlePullIn || (v.pullAfter && v.pullAfter[i])) {
-            list.push(depotRun(model, 'IN', svc[i].dest, svc[i].arr + AFTER_SERVICE, errors));
-            list.push(depotRun(model, 'OUT', next.origin, next.dep - PREP_BEFORE_SERVICE, errors));
+            list = list.concat(depotRuns(model, 'IN', svc[i].dest, svc[i].arr + AFTER_SERVICE, errors));
+            list = list.concat(depotRuns(model, 'OUT', next.origin, next.dep - PREP_BEFORE_SERVICE, errors));
           }
         }
       }
-      if (withDepot) list.push(depotRun(model, 'IN', svc[svc.length - 1].dest, svc[svc.length - 1].arr + AFTER_SERVICE, errors));
+      if (withDepot) list = list.concat(depotRuns(model, 'IN', svc[svc.length - 1].dest, svc[svc.length - 1].arr + AFTER_SERVICE, errors));
       list.forEach(function (r, j) {
         r.vehicle = v.idx;
         var prefix = r.type === 'SERVICE' ? (r.dir === 'EB' ? '10' : '31') : '25';

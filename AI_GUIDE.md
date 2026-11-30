@@ -63,6 +63,9 @@ frequency.html : js/pages/frequency.js
   พื้นหลังวาดเส้นทางของทุก Line ; สีของ Line (`LINEDEF COLOR`) ใช้ทุกหน้าต่างผ่าน `dom.lineColor / dom.runStyle` (TDD, Animation, Input: Line)
 - หลังแก้ js/css ทุกครั้ง รัน `tools/bump-version.ps1` (เปลี่ยน `?v=` ใน index.html / frequency.html) ไม่งั้นเบราว์เซอร์ใช้ไฟล์เก่าจาก cache
 - ชื่อ Line ใช้ `expand.lineNames(model)` ที่เดียว (L0, L1, ... เรียงตามทิศที่ Trip วิ่งจริง) ทั้งหน้าจอ, FPL, export
+- เที่ยว depot (`scheduling.depotRuns`): depot DP1 ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น (ตามรางจริง ไป RKH ตรง ๆ ไม่ได้)
+  ออก/เข้า ทาง SVB = 2 ท่อน: DP1->PTH (กลับหัว) -> SVB และ SVB -> PTH (กลับหัว) -> DP1 ; ท่อนวิ่งเปล่ามี `positioning: true`,
+  stop ที่กลับหัวมี `plat` (PTH_EB / PTH_WB) ; นับ depot ใช้เฉพาะท่อนที่ปลายเป็น depot
 - แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
 - parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)
