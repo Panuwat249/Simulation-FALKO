@@ -167,21 +167,61 @@ FALKO.core.exportPack = (function () {
   /* ---------- .PFD / .exp_pfd (route, depot, Line, การต่อ, Set) ดู core/falkoNet.js ---------- */
 
   /* ---------- .par ---------- */
-  function par(c) {
-    var now = Math.floor(Date.now() / 1000), m = c.m;
-    function sec(name, kv) { return name + ' { _datum { ' + now + ' } \n' + kv.map(function (x) { return x[0] + ' { ' + x[1] + ' } '; }).join('\n') + '\n} '; }
-    return [
-      sec('Fahrplan-Expansions-Parameter', [['turn_sequence', ''], ['shuttle_version', 0]]),
-      sec('Auftraege(Alg)-Parameter', [['maximale_zugnummer', 1000000], ['maximale_zuganzahl', 10000]]),
-      // TSR -> Langsamfahrstellen (slow speed sections) : <จาก m>,<ถึง m>,<km/h>,<ทิศ>
-      sec('Stoerungs-Parameter', [['aktive_langsam_fahrstellen', (m.tsrs || []).map(function (t) { return Math.round(t.from) + ',' + Math.round(t.to) + ',' + t.speed + ',' + t.dir; }).join(' ')],
-        ['fuer_konstruktion_aktive_langsam_fahrstellen', (m.tsrs || []).length ? 'T' : '']]),
-      sec('Regelungs-Parameter', [['regler', 'F'], ['regler_typ', 'falko_control'], ['regler_default_minimale_zugfolgezeit', m.minHeadway], ['regler_schwellwert_verspaetungsregelung', 20], ['regler_verspaetungsregelung_aktiv', 'T']]),
-      sec('Fahrplan+Konstruktion-Parameter', [['fahrplan_herkunft', 'FALKO'], ['fpl_herkunft_format', 0]]),
-      sec('Konstruktion+Simulation-Parameter', [['fahrdynamik', 'schmidtke'], ['sicherungstechnik', 'LZB700'], ['durchfahrbetrieb', 'T']]),
-      sec('Konstruktion-Parameter', [['default_zugtyp', m.trainType], ['fahrzeitzuschlag_prozent', Math.round((m.runFactor - 1) * 1000) / 10], ['technische_wendezeit', m.minTurn], ['aus_einsetzfahrten', m.pullInOut === 'NONE' ? 'keine' : 'alle']]),
-      sec('Simulation-FALKO-Web', [['plan', m.plan], ['runlevel', m.runLevel], ['fleet', m.fleet == null ? '' : m.fleet], ['minheadway', m.minHeadway], ['maxheadway', m.maxHeadway || ''], ['idle_pull_in', m.idlePullIn], ['recovery', m.recovery], ['passbonus', m.passBonus]])
-    ].join('\n') + '\n';
+  /*
+   * .par = ไฟล์จริง CHW12_120.par (data/parTemplate.js) แก้เฉพาะค่าที่ขึ้นกับแผน แล้วเขียนเป็น latin-1 (Windows-1252) แบบไฟล์จริง
+   *   default_slot_anzahl     จำนวนช่อง Slot ที่หน้าต่าง Input: Trip ของ FALKO แสดง (= จำนวน Slot มากสุดของแผน)
+   *   zugtyp, fahrzeit_reserve (6% = ค่าที่ใช้คาลิเบรต x RUNFACTOR), nom_haltezeit, spez_nom_haltezeiten, mit_depot_fahrten
+   *   leerfahrt->nutzfahrt    เที่ยวเปล่าที่ใช้ Line ของแผน (ชื่อ Line ต้องตรงกับ .PFD)
+   *   linienfarbe             สี Line ตาม Set
+   *   *langsam_fahrstellen    TSR
+   * หมายเหตุ: ค่าในวงเล็บที่มีช่องว่างในตัวเขียนเป็น \s (เช่น VICOS\sOC\s500) ; รายการคั่นด้วยช่องว่างปกติ
+   */
+  function par(c, net) {
+    var m = c.m, txt = FALKO.data.parTemplate;
+    function setKV(section, key, val) {
+      var s = txt.indexOf(section + ' {'); if (s < 0) return;
+      var e = txt.indexOf('\n} ', s); if (e < 0) e = txt.length;
+      var seg = txt.slice(s, e), k = seg.indexOf('\n' + key + ' { '); if (k < 0) return;
+      var lineEnd = seg.indexOf('\n', k + 1);
+      var line = seg.slice(k + 1, lineEnd), cr = /\r$/.test(line) ? '\r' : '';
+      seg = seg.slice(0, k + 1) + key + ' { ' + (val === '' ? '' : val + ' ') + '} ' + cr + seg.slice(lineEnd);
+      txt = txt.slice(0, s) + seg + txt.slice(e);
+    }
+    var t0 = m.trips.find(function (t) { return t.active !== false; }) || m.trips[0];
+    function dw(st, term) { var d = t0 ? E.dwellOf(t0, 'EB', st, term) : (term ? 180 : 30); return term ? [d, Math.round(d * 2 / 3), d, Math.round(d * 5 / 3), 0, 0].join(',') : [d, Math.max(d - 5, 0), d, Math.round(d * 1.5), 0, 0].join(','); }
+    var slots = Math.max(1, Math.max.apply(null, [0].concat(m.trips.map(function (t) { return t.slots.length + (t.departs && t.departs.length ? 1 : 0); }))));
+    setKV('Fahrplan-Parameter', 'default_slot_anzahl', slots);
+    setKV('Konstruktions-Parameter', 'zugtyp', m.trainType);
+    setKV('Konstruktions-Parameter', 'fahrzeit_reserve', Math.max(0, Math.round(6 + ((m.runFactor || 1) - 1) * 100)));
+    setKV('Konstruktions-Parameter', 'nom_haltezeit', dw('RKH', false));
+    setKV('Konstruktions-Parameter', 'spez_nom_haltezeiten', 'PTH ' + dw('PTH', true) + ' SVB_CITY ' + dw('SVB', true) + ' MAS_EXPRESS 240,180,240,500,0,0 SVB_EXPRESS 240,180,240,500,0,0');
+    setKV('Konstruktions-Parameter', 'mit_depot_fahrten', m.pullInOut === 'NONE' ? 0 : 1);
+    // เที่ยวเปล่า depot ใช้ Line ของแผน (รูปแบบเดียวกับไฟล์จริง) ; ไม่มี Line ที่เหมาะ = ไม่ใส่
+    function lineWith(dir, a, b) {
+      var L = net.lines.find(function (x) { var cs = x.stations.map(function (s) { return s.code; }); return x.dir === dir && cs.indexOf(a) >= 0 && cs.indexOf(b) > cs.indexOf(a) && !/EXPRESS/.test(x.stations[cs.indexOf(b)].plat); });
+      return L ? L.name : null;
+    }
+    var eb = lineWith('EB', 'RKH', 'SVB'), wbPth = lineWith('WB', 'MAS', 'PTH'), wbSvb = lineWith('WB', 'SVB', 'HUM');
+    var exWb = (net.lines.find(function (x) { return x.dir === 'WB' && /SVB_EXPRESS/.test(x.firstPlat) && x.stations.some(function (s) { return /MAS_EXPRESS/.test(s.plat); }); }) || {}).name;
+    var outs = [], ins = [];
+    if (eb) outs.push('DP1,SVB_CITY\\s' + eb + ',RKH,SVB_CITY,0');
+    if (wbPth) outs.push('DP1,PTH\\s' + wbPth + ',MAS_CITY,PTH,1');
+    if (wbSvb) ins.push('SVB_CITY,DP1\\s' + wbSvb + ',SVB_CITY,HUM_CITY,1');
+    if (exWb) ins.push('SVB_EXPRESS,DP1\\s' + exWb + ',SVB_EXPRESS,MAS_EXPRESS,1');
+    setKV('Umlaufplanungs-Parameter', 'leerfahrt->nutzfahrt', outs.concat(['\\0'], ins, ['\\0', '\\0']).join(' '));
+    // สี Line: Line ใน Set เดียวกันสีเดียวกัน (r g v b o y)
+    var cols = ['r', 'g', 'v', 'b', 'o', 'y'];
+    setKV('Auftraege-Parameter', 'linienfarbe', net.lines.map(function (L) { return L.name + ' ' + cols[L.tripIdx % cols.length]; }).join(' '));
+    // TSR -> Langsamfahrstellen : <จาก m>,<ถึง m>,<km/h>,<ทิศ> (รูปแบบไม่แน่ใจ ; ไม่มี TSR = ว่างแบบไฟล์จริง)
+    var lfs = (m.tsrs || []).map(function (t) { return Math.round(t.from) + ',' + Math.round(t.to) + ',' + t.speed + ',' + t.dir; }).join(' ');
+    ['Störungs-Parameter', 'Stoerungs-Parameter'].forEach(function (sec) {
+      setKV(sec, 'aktive_langsam_fahrstellen', lfs);
+      setKV(sec, 'fuer_konstruktion_aktive_langsam_fahrstellen', lfs);
+    });
+    // latin-1 bytes (ไฟล์จริงเป็น Windows-1252 มีตัว ö)
+    var out = new Uint8Array(txt.length);
+    for (var i = 0; i < txt.length; i++) out[i] = txt.charCodeAt(i) & 0xFF;
+    return out;
   }
 
   /* ---------- auftraege* ---------- */
@@ -328,7 +368,7 @@ FALKO.core.exportPack = (function () {
     add(p + '.bup', h, 'FALKO', 'สำรองของ .hst');
     add(p + '.PFD', NET.pfdText(net, c.m), 'FALKO', 'โครงข่ายเส้นทาง: route (node บนรางจริง), depot, Line, การต่อ Line/depot และ Set M0.. ที่ .FPL อ้างถึง');
     add(p + '.exp_pfd', NET.expPfdText(net, c.m), 'FALKO', 'route + Line หลัง Expand');
-    add(p + '.par', par(c), 'FALKO', 'พารามิเตอร์การสร้าง/จำลองตาราง');
+    add(p + '.par', par(c, net), 'FALKO', 'พารามิเตอร์ (แม่แบบจากไฟล์จริง CHW12_120.par) แก้ชนิดรถ เวลาจอด จำนวนช่อง Slot เที่ยวเปล่า depot สี Line และ TSR ตามแผน');
     add(p + '.vicos500_fpl', vicosFpl(c, rows), 'VICOS', 'ตารางเดินรถสำหรับ VICOS OC 501 (เลขขบวน, node, ทิศ, เวลาถึง/ออก, ขบวนต่อเนื่อง)');
     add(p + '.vicos500_stt', vicosStt(c), 'VICOS', 'เวลาวิ่งระหว่าง node (min/max/nominal) ระดับ 1-4');
     add(p + '.vicos500_sdt', vicosSdt(c), 'VICOS', 'เวลาจอดต่อสถานีต่อทิศ (min/max/nominal)');

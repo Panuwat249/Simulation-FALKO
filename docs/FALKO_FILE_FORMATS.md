@@ -53,6 +53,14 @@ M M0 L0+L1 1 0 1 296 2 L0 L1 0.775589                      หรือ "La;Lb" 
 - `.exp_pfd` = เฉพาะ route ของ Line + `d` + `l` (ไม่มี `v`, `M`)
 - ไฟล์ FALKO ทุกไฟล์ขึ้นบรรทัดแบบ CRLF
 
+## .par ที่ Export (แม่แบบ `js/data/parTemplate.js` = CHW12_120.par จริง)
+
+- `Fahrplan-Parameter / default_slot_anzahl` = จำนวนช่อง Slot ที่หน้าต่าง Input: Trip ของ FALKO แสดง
+  ไม่มีค่านี้ FALKO ใช้ค่าเริ่มต้น 3 ช่อง (คู่มือ Operating Handbook 6.4) ; เว็ปตั้ง = จำนวน Slot มากสุดของแผน และหน้า Input: Trip ของเว็ปแสดงเท่ากัน
+- ค่าที่แก้ตามแผน: zugtyp, fahrzeit_reserve, nom_haltezeit, spez_nom_haltezeiten, mit_depot_fahrten, leerfahrt->nutzfahrt (อ้างชื่อ Line), linienfarbe, langsam_fahrstellen
+- ไฟล์เป็น Windows-1252 (มีส่วน `Störungs-Parameter`) ค่าที่มีช่องว่างในตัวเขียน `\s`
+- อย่าเพิ่มส่วน (section) ที่ FALKO ไม่รู้จัก
+
 ## .exp_fpl ตารางหลัง Expand
 
 เหมือน .FPL แต่แยก Trip ตาม Line และเวลาเป็นวินาทีนับจากเที่ยงคืน

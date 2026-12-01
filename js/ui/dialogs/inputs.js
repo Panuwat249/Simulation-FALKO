@@ -64,7 +64,9 @@ FALKO.ui.dialogs.inputs = (function () {
     function relabel() { Array.prototype.forEach.call(slotBox.children, function (r, k) { r.firstChild.textContent = (k + 1) + '. Slot'; }); }
     t.slots.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (s) { addSlot(G.falkoSlot(s)); });
     if (t.departs && t.departs.length) addSlot(t.departs.map(T.fmtFalkoClock).join(' '));
-    while (slotInputs.length < 3) addSlot('');
+    // จำนวนช่อง Slot = จำนวน Slot มากสุดในแผน (ค่าเดียวกับ default_slot_anzahl ใน .par ที่ Export) ให้ FALKO กับเว็ปแสดงเท่ากัน
+    var nBox = Math.max(1, Math.max.apply(null, [0].concat(M.trips.map(function (x) { return x.slots.length + (x.departs && x.departs.length ? 1 : 0); }))));
+    while (slotInputs.length < nBox) addSlot('');
 
     // ---- dwell + offset ----
     var dw = t.dwell;

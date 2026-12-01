@@ -34,6 +34,7 @@
 <script src="../js/core/topology.js"></script>
 <script src="../js/data/speedProfile.js"></script>
 <script src="../js/data/layoutRef.js"></script>
+<script src="../js/data/parTemplate.js"></script>
 <script src="../js/core/speedProfile.js"></script>
 <script src="../js/core/zip.js"></script>
 <script src="../js/core/xlsx.js"></script>
@@ -253,6 +254,15 @@
   var fplY = ys(FALKO.core.fpl.exportFpl(R3t.model), /^f /), pfdY = NETt.pfdText(NETt.build(R3t.model), R3t.model);
   var mY = ys(pfdY, /^M /), lY = ys(pfdY, /^ 0 0 0 SARL/);
   check('FPL/PFD: ตำแหน่ง Trip, Set, Line เรียงบนลงล่างตามเว็ป และ Set แถวเดียวกับ Trip', desc(fplY) && desc(mY) && desc(lY) && lY.length === 5 && fplY.join() === mY.join(), fplY.join() + ' | ' + mY.join() + ' | ' + lY.join());
+  // .par: แม่แบบไฟล์จริง + ค่าของแผน ; จำนวนช่อง Slot = จำนวน Slot มากสุด (FALKO ไม่แสดงช่องเกินเหมือนเว็ป)
+  var Rs = FALKO.core.pipeline.generate('PLAN S\nFLEET 6\nTRIP A LINE CITY\n SLOT 06:00 22:00 EVERY 15:00\nEND\n');
+  var parB = FALKO.core.exportPack.build(Rs, {}).files.find(function (f) { return /\.par$/.test(f.name); }).data;
+  var parS = ''; for (var pi = 0; pi < parB.length; pi++) parS += String.fromCharCode(parB[pi]);
+  check('.par: จากไฟล์จริง, default_slot_anzahl { 1 }, zugtyp ของแผน, เที่ยวเปล่าใช้ Line L0/L1, latin-1 (ö = 1 byte), ไม่มีส่วนที่ FALKO ไม่รู้จัก',
+    parB instanceof Uint8Array && /\r\ndefault_slot_anzahl \{ 1 \} \r\n/.test(parS) && /\r\nzugtyp \{ city_line_130 \} /.test(parS) &&
+    /leerfahrt->nutzfahrt \{ DP1,SVB_CITY\\sL0,RKH,SVB_CITY,0 DP1,PTH\\sL1,MAS_CITY,PTH,1 \\0 SVB_CITY,DP1\\sL1,SVB_CITY,HUM_CITY,1 \\0 \\0 \} /.test(parS) &&
+    /Störungs-Parameter/.test(parS) && !/Simulation-FALKO-Web/.test(parS) && /Szenario-Parameter/.test(parS) && /Routing-Parameter/.test(parS),
+    (parS.match(/default_slot_anzahl[^\r]*/) || [''])[0] + ' | ' + (parS.match(/leerfahrt[^\r]*/) || [''])[0]);
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 
