@@ -37,6 +37,7 @@
 <script src="../js/core/speedProfile.js"></script>
 <script src="../js/core/zip.js"></script>
 <script src="../js/core/xlsx.js"></script>
+<script src="../js/core/falkoNet.js"></script>
 <script src="../js/core/exportPack.js"></script>
 <script>
   var out = document.getElementById('out'), results = [];
@@ -135,7 +136,7 @@
               '3_CHW1510851215_130.vicos500_sdt', '3_CHW1510851215_130.PFD', 'auftraege.3_CHW1510851215_130', 'auftraege_halte.3_CHW1510851215_130',
               '3_CHW1510851215_130(1 Raw).xlsx', '3_CHW1510851215_130(3 By Services).xlsx', 'README.txt'];
   check('Export มีไฟล์ครบเหมือนโฟลเดอร์ FALKO', need.every(function (n) { return names.indexOf(n) >= 0; }), names.join(', '));
-  var vf = pack.files.find(function (f) { return /vicos500_fpl$/.test(f.name); }).data.split('\n');
+  var vf = pack.files.find(function (f) { return /vicos500_fpl$/.test(f.name); }).data.split(/\r?\n/);   // ไฟล์เป็น CRLF เหมือนของจริง
   // ไฟล์จริงมีบรรทัด "100102 2 R 999 101 101 2 1 1 16200 16200 250101" (ขบวน EB ออก PTH 04:30)
   // เลขขบวนของเราอาจต่างได้ (การจัดรถคนละลำดับ) จึงตรวจรูปแบบ + เวลา
   check('vicos500_fpl: มีขบวน EB ออก PTH 16200 รูปแบบเดียวกับไฟล์จริง', vf.some(function (l) { return /^10\d{4} 2 R 999 101 101 2 1 1 16200 16200 (\d{6}|------)$/.test(l); }), vf.slice(0, 4).join(' | '));
@@ -225,6 +226,35 @@
     vSvb && vSvb.runs.slice(0, 3).map(function (r) { return r.type + ' ' + r.stops[0].st + '>' + r.stops[r.stops.length - 1].st; }).join(' | '));
   var noRkhDepot = RD.sched.allRuns.every(function (r) { if (r.type === 'SERVICE') return true; var c = r.stops.map(function (s) { return s.st; }); var k = c.indexOf('DP1'); return k < 0 || (c[k + 1] || c[k - 1]) === 'MAS'; });
   check('เที่ยว depot ทุกเที่ยวเข้า/ออก DP1 ทาง MAS เท่านั้น', noRkhDepot);
+
+  // .PFD ต้องนิยาม Set (M0..) ที่ .FPL อ้างถึง ไม่งั้น FALKO แจ้ง "Path 'M0' unknown" ; route ทุกตัวที่ Line/การต่อใช้ต้องมี
+  var NETt = FALKO.core.falkoNet;
+  check('stopNode ตรงไฟล์จริง CHW12_120 (PTH_EB EB=6, SVB_CITY_WB EB=206 WB=207, RPR_EB=12, LKB_WB=141, MAS_CITY_WB=230)',
+    NETt.stopNode('PTH_EB', 'EB') === 6 && NETt.stopNode('SVB_CITY_WB', 'EB') === 206 && NETt.stopNode('SVB_CITY_WB', 'WB') === 207 &&
+    NETt.stopNode('RPR_EB', 'EB') === 12 && NETt.stopNode('LKB_WB', 'WB') === 141 && NETt.stopNode('MAS_CITY_WB', 'WB') === 230);
+  [['weekday', R], ['express+city', FALKO.core.pipeline.generate('PLAN X\nFLEET 9\nTRIP A LINE CITY\n SLOT 06:00 09:00 EVERY 15:00\nEND\nTRIP B LINE EXPRESS\n DIR EB\n SLOT 07:00 08:00 EVERY 30:00\nEND\n')]].forEach(function (pr) {
+    var Rp = pr[1], pfdT = NETt.pfdText(NETt.build(Rp.model), Rp.model), fplT = FALKO.core.fpl.exportFpl(Rp.model);
+    var rDef = {}, lDef = {}, mDef = {}, bad = [];
+    pfdT.split('\n').forEach(function (l) { var tk = l.trim().split(/\s+/); if (/^r /.test(l)) rDef[tk[1]] = 1; if (/^l /.test(l)) lDef[tk[1]] = 1; if (/^M /.test(l)) mDef[tk[1]] = 1; });
+    var lines = pfdT.split('\n'), inL = null;
+    lines.forEach(function (l) {
+      var tk = l.trim().split(/\s+/);
+      if (/^l /.test(l)) { inL = tk.slice(4); } else if (inL && /^ /.test(l) && !/SARL/.test(l)) { inL = inL.concat(tk); } else if (inL) { inL.forEach(function (r) { if (!rDef[r]) bad.push('route ' + r); }); inL = null; }
+      if (/^v /.test(l)) { if (!rDef[tk[6]]) bad.push('v route ' + tk[6]); if (tk[3] !== 'DP1' && !lDef[tk[3]]) bad.push('v line ' + tk[3]); }
+      if (/^M /.test(l)) tk.slice(8, 8 + +tk[7]).forEach(function (x) { if (!lDef[x]) bad.push('M line ' + x); });
+    });
+    fplT.split('\n').forEach(function (l) { var tk = l.split(' '); if (tk[0] === 'f' && !mDef[tk[2]]) bad.push('FPL set ' + tk[2]); if (tk[0] === 'h' && !lDef[tk[1]]) bad.push('FPL line ' + tk[1]); });
+    check('.PFD ' + pr[0] + ': มี d/l/v/M และนิยามครบทุกชื่อที่ .FPL อ้างถึง', !bad.length && /^d DP1 /m.test(pfdT) && /^v DP1->L0 /m.test(pfdT) && mDef.M0, bad.slice(0, 5).join(', '));
+  });
+  // ตำแหน่งในกราฟเชิงสัญลักษณ์ของ FALKO: Trip/Set/Line ต้องเรียงบนลงล่างตามลำดับเหมือนเว็ป (ไม่ซ้อนที่เดียวกัน)
+  var R3t = FALKO.core.pipeline.generate('PLAN Y\nFLEET 9\nTRIP A LINE CITY\n SLOT 06:00 07:00 EVERY 15:00\nEND\nTRIP B LINE CITY\n SLOT 07:00 08:00 EVERY 15:00\nEND\nTRIP C LINE CITY\n DIR EB\n SLOT 08:00 09:00 EVERY 30:00\nEND\n');
+  function ys(txt, re) { return txt.split('\n').filter(function (l) { return re.test(l); }).map(function (l) { return +l.trim().split(/\s+/).pop(); }); }
+  function desc(a) { return a.length > 1 && a.every(function (v, k) { return k === 0 || v < a[k - 1]; }); }
+  var fplY = ys(FALKO.core.fpl.exportFpl(R3t.model), /^f /), pfdY = NETt.pfdText(NETt.build(R3t.model), R3t.model);
+  var mY = ys(pfdY, /^M /), lY = ys(pfdY, /^ 0 0 0 SARL/);
+  check('FPL/PFD: ตำแหน่ง Trip, Set, Line เรียงบนลงล่างตามเว็ป และ Set แถวเดียวกับ Trip', desc(fplY) && desc(mY) && desc(lY) && lY.length === 5 && fplY.join() === mY.join(), fplY.join() + ' | ' + mY.join() + ' | ' + lY.join());
+  var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
+  check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 
   // Scenario ว่าง (ไม่มี TRIP) ไม่ใช่ error
   var RE = FALKO.core.pipeline.generate('PLAN EMPTY\nFLEET 6\n');

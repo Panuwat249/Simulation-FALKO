@@ -169,7 +169,8 @@ FALKO.core.topology = (function () {
 
   /*
    * เส้นทางสั้นที่สุดจาก node from ไป node to
-   * opts.startEdge = ขอบที่มาถึง from (กันถอยกลับ), opts.avoidReverse
+   * opts.startEdge = ขอบที่มาถึง from (กันถอยกลับ)
+   * opts.reverseCost = ยอมให้กลับหัวกลางทางได้ โดยบวกระยะปรับ (ม.) ต่อครั้ง (ใช้สร้าง route การต่อของ FALKO)
    * คืน { nodes:[...], edges:[edge idx...], len } หรือ null
    */
   function shortest(from, to, opts) {
@@ -186,9 +187,13 @@ FALKO.core.topology = (function () {
       if (cur.n === to) { goal = cur; break; }
       var inE = cur.e == null ? null : g.edges[cur.e];
       (g.adj[cur.n] || []).forEach(function (e) {
-        if (inE && e.i === inE.i) return;                                  // ห้ามถอยกลับทางเดิม
+        var extra = 0;
+        if (inE && e.i === inE.i) {                                        // ห้ามถอยกลับทางเดิม
+          if (!opts.reverseCost) return;                                   // ...ยกเว้นยอมให้กลับหัว (route ของ FALKO) โดยคิดค่าปรับ
+          extra = opts.reverseCost;
+        }
         if (inE && inE.t === 'w' && e.t === 'w' && inE.id === e.id) return; // ห้ามเลี้ยวจากขาประแจหนึ่งไปอีกขา
-        var nx = e.a === cur.n ? e.b : e.a, nk = key(nx, e.i), nd = cur.d + e.len;
+        var nx = e.a === cur.n ? e.b : e.a, nk = key(nx, e.i), nd = cur.d + e.len + extra;
         if (dist[nk] == null || nd < dist[nk]) { dist[nk] = nd; prev[nk] = cur.k; h.push({ d: nd, n: nx, e: e.i, k: nk }); }
       });
     }

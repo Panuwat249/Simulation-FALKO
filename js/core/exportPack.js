@@ -164,21 +164,7 @@ FALKO.core.exportPack = (function () {
   }
   function vicosSnr(c) { return c.R.sched.vehicles.map(function (v) { return (10 + v.idx) + ' ' + v.idx + ' '; }).join('\n') + '\n'; }
 
-  /* ---------- .PFD (paths) ---------- */
-  function pfd(c) {
-    var colors = ['blau', 'rot', 'gruen', 'orange', 'gelb', 'lila', 'braun', 'grau'], out = ['V 4'];
-    c.m.trips.forEach(function (t, i) {
-      ['EB', 'WB'].forEach(function (dir, k) {
-        if (t.dir !== 'BOTH' && t.dir !== dir) return;
-        var plats = TP.linePlatforms(t.line, dir, c.m).filter(Boolean), r = TP.lineRoute(t.line, dir, c.m); if (!r || !plats.length) return;
-        var a = plats[0].replace(/_(EB|WB)$/, ''), b = plats[plats.length - 1].replace(/_(EB|WB)$/, '');
-        out.push('r L' + (2 * i + k) + '-' + a + '-' + b + ' 0 0 ' + colors[(2 * i + k) % colors.length] + ' 0');
-        out.push(' ' + r.nodes.length);
-        for (var q = 0; q < r.nodes.length; q += 10) out.push(' ' + r.nodes.slice(q, q + 10).join(' '));
-      });
-    });
-    return out.join('\n') + '\n';
-  }
+  /* ---------- .PFD / .exp_pfd (route, depot, Line, การต่อ, Set) ดู core/falkoNet.js ---------- */
 
   /* ---------- .par ---------- */
   function par(c) {
@@ -330,14 +316,18 @@ FALKO.core.exportPack = (function () {
   function build(R, opts) {
     if (!R || !R.sched) throw new Error('ยังไม่มีตาราง');
     var c = ctx(R, opts), p = c.p, X = FALKO.core.xlsx, files = [];
-    function add(name, data, group, desc) { files.push({ name: name, data: data, group: group, desc: desc }); }
-    var rows = vicosRows(c), auf = auftraege(c), h = hst(c), pf = pfd(c);
+    // ไฟล์ของ FALKO/VICOS ใช้ขึ้นบรรทัดแบบ Windows (CRLF) เหมือนไฟล์จริง
+    function add(name, data, group, desc) {
+      if (typeof data === 'string' && (group === 'FALKO' || group === 'VICOS')) data = data.replace(/\r?\n/g, '\r\n');
+      files.push({ name: name, data: data, group: group, desc: desc });
+    }
+    var rows = vicosRows(c), auf = auftraege(c), h = hst(c), NET = FALKO.core.falkoNet, net = NET.build(c.m);
     add(p + '.FPL', FALKO.core.fpl.exportFpl(c.m), 'FALKO', 'ตารางเชิงสัญลักษณ์ (Trips/Slots/Lines/Vehicles) รูปแบบ V 2');
     add(p + '.exp_fpl', expFpl(c), 'FALKO', 'ตารางหลัง Expand Timetable (แยกตาม Line, เวลาเป็นวินาที)');
     add(p + '.hst', h, 'FALKO', 'ตารางปฏิบัติการ (operative timetable) ทุกเที่ยว ทุกสถานี พร้อมชานชาลาและระยะทาง (V 11)');
     add(p + '.bup', h, 'FALKO', 'สำรองของ .hst');
-    add(p + '.PFD', pf, 'FALKO', 'เส้นทาง (path) ของแต่ละ Line ตาม node บนรางจริง (ARL_Mainline.geo)');
-    add(p + '.exp_pfd', pf, 'FALKO', 'เส้นทางหลัง Expand');
+    add(p + '.PFD', NET.pfdText(net, c.m), 'FALKO', 'โครงข่ายเส้นทาง: route (node บนรางจริง), depot, Line, การต่อ Line/depot และ Set M0.. ที่ .FPL อ้างถึง');
+    add(p + '.exp_pfd', NET.expPfdText(net, c.m), 'FALKO', 'route + Line หลัง Expand');
     add(p + '.par', par(c), 'FALKO', 'พารามิเตอร์การสร้าง/จำลองตาราง');
     add(p + '.vicos500_fpl', vicosFpl(c, rows), 'VICOS', 'ตารางเดินรถสำหรับ VICOS OC 501 (เลขขบวน, node, ทิศ, เวลาถึง/ออก, ขบวนต่อเนื่อง)');
     add(p + '.vicos500_stt', vicosStt(c), 'VICOS', 'เวลาวิ่งระหว่าง node (min/max/nominal) ระดับ 1-4');
@@ -352,9 +342,12 @@ FALKO.core.exportPack = (function () {
     add('beschreibung.' + p, ' ', 'FALKO', 'คำอธิบาย scenario');
     add('stoerung.' + p, '', 'FALKO', 'เหตุขัดข้องถาวร (ว่าง)');
     add('stoerungen.' + p, stoerungen(c), 'FALKO', 'เหตุขัดข้องที่ใช้จำลอง (DELAY -> tuer_stoerung)');
-    if (c.sim) { var dc = delayCurve(c); add('verspaetungs_verlauf.' + p, dc.verlauf, 'SIM', 'กราฟความล่าช้า (Delay Curve)'); add('sim_to_gr_versp.' + p, dc.versp, 'SIM', 'ขบวนที่ล่าช้าจากการจำลอง'); }
+    var dc = c.sim ? delayCurve(c) : null;
+    add('sim_to_gr_e.' + p, '', 'FALKO', 'ข้อมูลกราฟิกการจำลอง (ว่าง เหมือนไฟล์จริง)');
+    add('sim_to_gr_versp.' + p, dc ? dc.versp : '', 'FALKO', 'ขบวนที่ล่าช้าจากการจำลอง' + (dc ? '' : ' (ว่าง: ยังไม่ได้จำลอง)'));
+    if (dc) add('verspaetungs_verlauf.' + p, dc.verlauf, 'SIM', 'กราฟความล่าช้า (Delay Curve)');
     var tts = {}; tts[c.m.trainType] = c.tt; Object.keys(c.m.trainTypeDefs).forEach(function (k) { tts[k] = c.m.trainTypeDefs[k]; });
-    Object.keys(tts).forEach(function (k) { add('zugdaten/' + k + '.zug', zug(k, tts[k]), 'FALKO', 'ข้อมูลชนิดรถ ' + k + ' (.zug)'); });
+    Object.keys(tts).forEach(function (k) { add('zugdaten/' + k + '.zug', zug(k, tts[k]), 'WEB', 'ข้อมูลชนิดรถ ' + k + ' (.zug) ถ้าเป็นชนิดรถใหม่ ให้คัดลอกไปโฟลเดอร์ zugdaten ของ FALKO'); });
     var vehSheets = R.sched.vehicles.map(function (v) { return sheetByServices(c, v); });
     var c2pth = sheetDest(c, 'WB', 'C2PTH'), c2svb = sheetDest(c, 'EB', 'C2SVB');
     add(p + '(1 Raw).xlsx', X.build([sheetRaw(c, rows), c2pth, c2svb].concat(vehSheets)), 'EXCEL', 'ข้อมูลดิบ (Raw Data = vicos500_fpl + เวลา), C2PTH, C2SVB, S1..S' + vehSheets.length);
@@ -367,10 +360,19 @@ FALKO.core.exportPack = (function () {
     return { plan: p, files: files };
   }
 
+  /* โฟลเดอร์ใน .zip:
+   *   <แผน>/        ไฟล์ scenario ของ FALKO + VICOS (ชื่อ/รูปแบบเหมือน แผนปัจจุบัน/CHW12_120) คัดลอกทั้งโฟลเดอร์ไปใช้ใน FALKO ได้
+   *   <แผน>_Excel/  ไฟล์ Excel
+   *   <แผน>_Extra/  README, โค้ดแผนของเว็ป, .zug, กราฟความล่าช้า (ไม่ใช่ไฟล์ของ scenario) */
+  function folderOf(pack, f) {
+    if (f.group === 'EXCEL') return pack.plan + '_Excel/';
+    if (f.group === 'WEB' || f.group === 'SIM') return pack.plan + '_Extra/';
+    return pack.plan + '/';
+  }
   function zip(pack, only) {
-    var list = pack.files.filter(function (f) { return !only || only[f.name]; }).map(function (f) { return { name: pack.plan + '/' + f.name, data: f.data }; });
+    var list = pack.files.filter(function (f) { return !only || only[f.name]; }).map(function (f) { return { name: folderOf(pack, f) + f.name, data: f.data }; });
     return FALKO.core.zip.build(list);
   }
 
-  return { build: build, zip: zip, vicosRows: function (R) { return vicosRows(ctx(R)); } };
+  return { build: build, zip: zip, folderOf: folderOf, vicosRows: function (R) { return vicosRows(ctx(R)); } };
 })();

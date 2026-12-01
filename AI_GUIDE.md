@@ -66,6 +66,9 @@ frequency.html : js/pages/frequency.js
 - เที่ยว depot (`scheduling.depotRuns`): depot DP1 ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น (ตามรางจริง ไป RKH ตรง ๆ ไม่ได้)
   ออก/เข้า ทาง SVB = 2 ท่อน: DP1->PTH (กลับหัว) -> SVB และ SVB -> PTH (กลับหัว) -> DP1 ; ท่อนวิ่งเปล่ามี `positioning: true`,
   stop ที่กลับหัวมี `plat` (PTH_EB / PTH_WB) ; นับ depot ใช้เฉพาะท่อนที่ปลายเป็น depot
+- Export: `core/falkoNet.js` สร้าง .PFD ครบ (route/d/l/v/M) ให้ .FPL อ้าง Set M0.. ได้ (ไม่งั้น FALKO: "Path 'M0' unknown")
+  .zip = `<แผน>/` (ไฟล์ scenario FALKO แบบ CRLF เหมือน แผนปัจจุบัน/CHW12_120), `<แผน>_Excel/`, `<แผน>_Extra/` (README, .zug, โค้ดแผน)
+  `topology.shortest(..., { reverseCost })` = ยอมกลับหัวกลางทาง ใช้เฉพาะ route การต่อของ FALKO
 - แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
 - parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)

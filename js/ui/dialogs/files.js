@@ -75,7 +75,8 @@ FALKO.ui.dialogs.files = (function () {
   }
 
   /* Timetable > Export : ชุดไฟล์ทั้งหมดเป็น .zip (เหมือนโฟลเดอร์ แผนปัจจุบัน/CHW1510851215_130) หรือเลือกทีละไฟล์ */
-  var GROUPS = [['FALKO', 'ไฟล์ของ FALKO'], ['VICOS', 'ไฟล์ส่ง VICOS OC 501'], ['EXCEL', 'Excel'], ['SIM', 'ผลการจำลอง'], ['WEB', 'เว็ปนี้']];
+  var GROUPS = [['FALKO', 'ไฟล์ของ FALKO (โฟลเดอร์ <แผน>/)'], ['VICOS', 'ไฟล์ส่ง VICOS OC 501 (โฟลเดอร์ <แผน>/)'], ['EXCEL', 'Excel (โฟลเดอร์ <แผน>_Excel/)'],
+                ['SIM', 'ผลการจำลอง (โฟลเดอร์ <แผน>_Extra/)'], ['WEB', 'README / ไฟล์ของเว็ป (โฟลเดอร์ <แผน>_Extra/)']];
   function exportDialog() {
     var R = app.getResult();
     if (!R.sched) { FALKO.ui.dialog.message('warning', 'Export', 'ยังไม่มีตาราง: กด F5 ก่อน'); return; }
@@ -115,7 +116,8 @@ FALKO.ui.dialogs.files = (function () {
     }
     function setAll(v) { pack.files.forEach(function (f) { checks[f.name] = v; }); rebuild(); }
     var head = h('div', { style: 'display:grid;gap:8px' }, [
-      D.msgItem('ok', 'ชุดไฟล์ของแผน ' + R.model.plan + ' : ' + R.ops.stats.services + ' เที่ยว, รถ ' + R.ops.stats.vehicles + ' ขบวน ทุกไฟล์อยู่ในโฟลเดอร์ ' + R.model.plan + '/ ภายใน .zip (รูปแบบเดียวกับโฟลเดอร์ แผนปัจจุบัน/CHW1510851215_130)'),
+      D.msgItem('ok', 'ชุดไฟล์ของแผน ' + R.model.plan + ' : ' + R.ops.stats.services + ' เที่ยว, รถ ' + R.ops.stats.vehicles + ' ขบวน  |  ใน .zip: ' + R.model.plan + '/ = ไฟล์ scenario ของ FALKO (คัดลอกทั้งโฟลเดอร์ไปเปิดใน FALKO ได้ เหมือน แผนปัจจุบัน/CHW12_120), ' +
+        R.model.plan + '_Excel/ = Excel, ' + R.model.plan + '_Extra/ = README และไฟล์ของเว็ป'),
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [
         simAvail ? D.segmented([{ value: false, label: 'Operative' }, { value: true, label: 'Simulated (รวม Delay)' }], useSim, function (v) { useSim = v; rebuild(); }, 'ชนิดตาราง') : h('span', { class: 'muted', style: 'font-size:12px', text: 'ตาราง Operative (กด F6 + Initial Delay ก่อน ถ้าต้องการผลจำลอง)' }),
         h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { setAll(true); } }, ['เลือกทั้งหมด']),

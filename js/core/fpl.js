@@ -22,32 +22,42 @@ FALKO.core.fpl = (function () {
     var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60);
     return T.pad(h) + ':' + T.pad(m) + (s ? ':' + T.pad(s) : '');
   }
-  function dwellTuple(d) { return [d, Math.max(d - 5, 0), d, d + 15, 0, 0].join(','); }
+  /* dwell,min,plan,max,0,0 : ไฟล์จริง สถานีทั่วไป 30,25,30,45 ; ต้น/ปลายทาง 180,120,180,300 */
+  function dwellTuple(d, term) {
+    return term ? [d, Math.round(d * 2 / 3), d, Math.round(d * 5 / 3), 0, 0].join(',') : [d, Math.max(d - 5, 0), d, Math.round(d * 1.5), 0, 0].join(',');
+  }
+
+  /* ตัวเลขท้ายบรรทัด = ตำแหน่งแนวตั้งในกราฟเชิงสัญลักษณ์ของ FALKO (0..1, มาก = อยู่บน)
+   * วางเท่ากันจากบนลงล่างตามลำดับ เหมือนหน้า Track Topology + Timetable ของเว็ป (ไฟล์จริง: M0 .78, M1 .46, M3 .19) */
+  function yPos(k, n) { return (1 - (k + 1) / (n + 1)).toFixed(6); }
 
   /* model -> ข้อความ .FPL */
   function exportFpl(model) {
-    var out = ['V 2'];
+    var out = ['V 2'], nT = model.trips.length;
     model.trips.forEach(function (t, i) {
-      var parts = ['f', t.name, 'M' + i, '0 -1 1 0 0', t.slots.length];
+      // ช่องที่ 6 = active (1) / ไม่ active (0) ; M<i> ต้องมีนิยามใน .PFD (falkoNet)
+      var parts = ['f', t.name, 'M' + i, '0 -1 ' + (t.active === false ? 0 : 1) + ' 0 0', t.slots.length];
       // แต่ละ slot: <เริ่ม> <จำนวน headway> <headway...> <สิ้นสุด>
       t.slots.forEach(function (s) {
         var hws = s.headways && s.headways.length ? s.headways : [s.headway];
         parts.push(fmtClock(s.start), hws.length); hws.forEach(function (h) { parts.push(h); }); parts.push(fmtClock(s.end));
       });
-      parts.push('0.500000');
+      parts.push(yPos(i, nT));
       out.push(parts.join(' '));
     });
     var E = FALKO.core.expand, LN = E.lineNames(model);
     model.trips.forEach(function (t, i) {
       ['EB', 'WB'].forEach(function (dir) {
         if (!LN[i][dir]) return;   // Trip ทิศเดียว: ไม่มี Line ของอีกทิศ
-        var p = E.path(t.line, dir, model).filter(function (x) { return !x.pass; });
+        // ทุกสถานีในช่วงของ Line (สถานีที่วิ่งผ่าน = "$") ชื่อชานชาลาจริงตามเส้นทาง (รวม LINEDEF VIA) เรียงตามตัวอักษร เหมือนไฟล์จริง
+        var p = E.path(t.line, dir, model), TP = FALKO.core.topology;
         var names = p.map(function (x, j) {
           var st = FALKO.data.stationByCode(x.st);
           var term = j === 0 || j === p.length - 1;
-          return { name: st.falko[dir], d: E.dwellOf(t, dir, x.st, term) };
+          var pl = TP && FALKO.data.topology ? TP.stationPlatform(model, t.line, dir, x.st, x.pass) : null;
+          return { name: pl || st.falko[dir], pass: x.pass, d: E.dwellOf(t, dir, x.st, term), term: term };
         }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-        out.push(['h', LN[i][dir], names.length].concat(names.map(function (n) { return n.name + ' ' + dwellTuple(n.d); })).join(' '));
+        out.push(['h', LN[i][dir], names.length].concat(names.map(function (n) { return n.name + ' ' + (n.pass ? '$' : dwellTuple(n.d, n.term)); })).join(' '));
       });
     });
     var fleet = model.fleet || 9;
@@ -137,5 +147,5 @@ FALKO.core.fpl = (function () {
     return cleaned.join('\n') + '\n';
   }
 
-  return { exportFpl: exportFpl, importFpl: importFpl };
+  return { exportFpl: exportFpl, importFpl: importFpl, yPos: yPos };
 })();
