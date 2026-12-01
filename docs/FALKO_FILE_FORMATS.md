@@ -61,6 +61,21 @@ M M0 L0+L1 1 0 1 296 2 L0 L1 0.775589                      หรือ "La;Lb" 
 - ไฟล์เป็น Windows-1252 (มีส่วน `Störungs-Parameter`) ค่าที่มีช่องว่างในตัวเขียน `\s`
 - อย่าเพิ่มส่วน (section) ที่ FALKO ไม่รู้จัก
 
+## init_intervalle / oper_intervalle / simu_intervalle / sim_to_gr  (สร้างโดย `js/core/intervalle.js`)
+
+```
+P T 17293 90514                         เวลาออก depot ครั้งแรก .. เข้า depot ครั้งสุดท้าย (simu = ช่วงเวลาจำลอง)
+T 683 67 491 490                        ตารางท่อนเส้นทาง (Teilfahrstrasse) 840 แถว เหมือนกันทุกแผน (js/data/intervalleRef.js)
+F                                       เริ่มช่วงตาราง 600 วินาที (Routing-Parameter teilfahrplan_laenge)
+N 1 0 21 2449 683 17300 17305 17305 17323 0 491 490 21
+   ลำดับ, คำสั่ง, รถ, route id, T id, เวลาขอ (= เวลาเข้าท่อนก่อนหน้า), เวลาเข้า x2, เวลาปล่อย (= เข้า + ความยาวขบวน/ความเร็ว), 0, node ต้น, node ปลาย, รถ
+k 0 2333                                ช่วงลำดับที่ (N-1) จอง resource 2333 (ขึ้นกับ T id)
+```
+- ลำดับ N นับต่อกันทีละรถตามเวลา ; simu_intervalle ของจริงมีแค่ P + ตาราง T
+- `route id` และ `resource` ต่อ T id ถอดจากไฟล์ init_intervalle ของ 3 แผนจริง (`tools/build-intervalle.ps1`) ครอบคลุม 243/840 ท่อน
+- sim_to_gr: `E <เวลา>`, `CA <node> <node> g` (ท่อนที่จองแล้ว), `C <รถ>` (รถเข้าระบบ), `z2 <รถ> <รถ> <ระยะ> <node> <node> <ค่า> 0 0` (ตำแหน่ง),
+  `S` (สัญญาณเปลี่ยนสี), `G`, `T2`, `H2` ; ไฟล์จริงบันทึกแค่ช่วงสั้น ๆ ตอนเริ่มจำลอง
+
 ## .exp_fpl ตารางหลัง Expand
 
 เหมือน .FPL แต่แยก Trip ตาม Line และเวลาเป็นวินาทีนับจากเที่ยงคืน

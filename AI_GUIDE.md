@@ -69,6 +69,8 @@ frequency.html : js/pages/frequency.js
 - Export: `core/falkoNet.js` สร้าง .PFD ครบ (route/d/l/v/M) ให้ .FPL อ้าง Set M0.. ได้ (ไม่งั้น FALKO: "Path 'M0' unknown")
   .zip = `<แผน>/` (ไฟล์ scenario FALKO แบบ CRLF เหมือน แผนปัจจุบัน/CHW12_120), `<แผน>_Excel/`, `<แผน>_Extra/` (README, .zug, โค้ดแผน)
   `topology.shortest(..., { reverseCost })` = ยอมกลับหัวกลางทาง ใช้เฉพาะ route การต่อของ FALKO
+- Export ครบ 26 ไฟล์เหมือนโฟลเดอร์จริง: `core/intervalle.js` สร้าง init/oper/simu_intervalle + sim_to_gr จากเส้นทาง node ของทุกเที่ยว
+  จับคู่กับตารางท่อน T ใน `data/intervalleRef.js` (สร้างด้วย `tools/build-intervalle.ps1` จากไฟล์จริง) ; .par ใช้แม่แบบ `data/parTemplate.js`
 - แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
 - parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)

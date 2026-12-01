@@ -38,7 +38,9 @@
 <script src="../js/core/speedProfile.js"></script>
 <script src="../js/core/zip.js"></script>
 <script src="../js/core/xlsx.js"></script>
+<script src="../js/data/intervalleRef.js"></script>
 <script src="../js/core/falkoNet.js"></script>
+<script src="../js/core/intervalle.js"></script>
 <script src="../js/core/exportPack.js"></script>
 <script>
   var out = document.getElementById('out'), results = [];
@@ -263,6 +265,16 @@
     /leerfahrt->nutzfahrt \{ DP1,SVB_CITY\\sL0,RKH,SVB_CITY,0 DP1,PTH\\sL1,MAS_CITY,PTH,1 \\0 SVB_CITY,DP1\\sL1,SVB_CITY,HUM_CITY,1 \\0 \\0 \} /.test(parS) &&
     /Störungs-Parameter/.test(parS) && !/Simulation-FALKO-Web/.test(parS) && /Szenario-Parameter/.test(parS) && /Routing-Parameter/.test(parS),
     (parS.match(/default_slot_anzahl[^\r]*/) || [''])[0] + ' | ' + (parS.match(/leerfahrt[^\r]*/) || [''])[0]);
+  // init/oper/simu_intervalle + sim_to_gr (รูปแบบไฟล์จริง CHW12_120)
+  var packI = FALKO.core.exportPack.build(R, {});
+  function fileOf(pre) { var f = packI.files.find(function (x) { return x.name.indexOf(pre) === 0; }); return f ? f.data.split(/\r?\n/) : null; }
+  var ini = fileOf('init_intervalle.'), ope = fileOf('oper_intervalle.'), simu = fileOf('simu_intervalle.'), sgr = fileOf('sim_to_gr.');
+  var nT = ini ? ini.filter(function (l) { return /^T /.test(l); }).length : 0;
+  check('init/oper/simu_intervalle + sim_to_gr: หัว P T, ตาราง T 840 แถว, มี F/N/k, ออก depot ผ่าน T 683 (491->490) route 2449 เหมือนไฟล์จริง',
+    ini && ope && simu && sgr && /^P T \d+ \d+$/.test(ini[0]) && nT === 840 && ini[841] === 'F' &&
+    ini.some(function (l) { return /^N \d+ \d+ \d+ 2449 683 \d+ \d+ \d+ \d+ 0 491 490 \d+$/.test(l); }) && ini.some(function (l) { return /^k \d+ \d+$/.test(l); }) &&
+    simu.filter(function (l) { return /^T /.test(l); }).length === 840 && !simu.some(function (l) { return /^N /.test(l); }) && /^E \d+$/.test(sgr[0]) && sgr.some(function (l) { return /^z2 /.test(l); }),
+    ini ? ini[0] + ' | ' + ini.filter(function (l) { return /^N /.test(l); }).slice(0, 2).join(' / ') : 'ไม่มีไฟล์');
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

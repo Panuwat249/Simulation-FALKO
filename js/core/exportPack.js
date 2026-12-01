@@ -16,7 +16,7 @@
  *   zugdaten/<ชนิดรถ>.zug               ข้อมูลชนิดรถ
  *   <แผน>(1 Raw).xlsx, (2 By Destinations).xlsx, (3 By Services).xlsx, (5 For PR-AERA1).xlsx
  *   <แผน>.falko.txt, README.txt
- * ไฟล์ที่ต้องใช้ระบบอาณัติสัญญาณจริง (init/oper/simu_intervalle, sim_to_gr) ไม่ได้สร้าง (ระบุใน README.txt)
+ *   init/oper/simu_intervalle.<แผน>, sim_to_gr.<แผน>  ช่วงเวลาจองท่อนเส้นทาง + กราฟิกการจำลอง (core/intervalle.js)
  */
 FALKO.core.exportPack = (function () {
   var T = FALKO.core.time, E = FALKO.core.expand, TP = FALKO.core.topology;
@@ -344,9 +344,8 @@ FALKO.core.exportPack = (function () {
       'สรุป           : ' + s.services + ' เที่ยว, รถ ' + s.vehicles + ' ขบวน (' + c.m.trainType + '), ' + s.trainKm + ' train-km', '',
       'รายการไฟล์', '-'.repeat(60)];
     files.forEach(function (f) { lines.push(f.name + '\n    ' + f.desc); });
-    lines.push('', 'ไฟล์ของ FALKO ที่ไม่ได้สร้าง (ต้องใช้แบบจำลองระบบอาณัติสัญญาณ/route จริงของ FALKO):',
-      '    init_intervalle.*, oper_intervalle.*, simu_intervalle.*  ช่วงเวลาจองท่อนราง (route occupancy)',
-      '    sim_to_gr.*, sim_to_gr_e.*                             ข้อมูลกราฟิกการจำลองระดับสัญญาณ',
+    lines.push('', 'ไฟล์ *_intervalle และ sim_to_gr สร้างจากตารางของเว็ปนี้ โดยใช้ตารางท่อนเส้นทาง T และ resource ที่ถอดจากไฟล์จริง',
+      '    (js/data/intervalleRef.js) ท่อนที่ไม่เคยใช้ในแผนจริงจะไม่มี resource ; FALKO คำนวณใหม่ได้เมื่อกด F5 / Simulation',
       '', 'หมายเหตุ: ไฟล์ .FPL/.exp_fpl/.hst/.vicos500_* ใช้รูปแบบเดียวกับไฟล์จริง แต่ค่าบางช่องที่ยังไม่ทราบความหมาย',
       'แน่ชัดเป็นค่าประมาณ ตรวจใน FALKO-OFFLINE ก่อนนำไปใช้กับ VICOS OC 501 (ดู docs/FALKO_FILE_FORMATS.md)');
     return lines.join('\r\n') + '\r\n';
@@ -382,6 +381,12 @@ FALKO.core.exportPack = (function () {
     add('beschreibung.' + p, ' ', 'FALKO', 'คำอธิบาย scenario');
     add('stoerung.' + p, '', 'FALKO', 'เหตุขัดข้องถาวร (ว่าง)');
     add('stoerungen.' + p, stoerungen(c), 'FALKO', 'เหตุขัดข้องที่ใช้จำลอง (DELAY -> tuer_stoerung)');
+    // ช่วงเวลาจองเส้นทาง (route occupation) + กราฟิกการจำลอง : core/intervalle.js
+    var IV = FALKO.core.intervalle, ivB = IV.build(R, c.sim), ivT = IV.text(ivB);
+    add('init_intervalle.' + p, ivT, 'FALKO', 'ช่วงเวลาจองท่อนเส้นทางของทุกขบวน (initial) : เวลาขอ/เข้า/ปล่อยแต่ละท่อน T + resource ที่จอง');
+    add('oper_intervalle.' + p, ivT, 'FALKO', 'ช่วงเวลาจองท่อนเส้นทาง (operative timetable)');
+    add('simu_intervalle.' + p, IV.simuText(ivB), 'FALKO', 'ช่วงเวลาจำลอง + ตารางท่อนเส้นทาง T');
+    add('sim_to_gr.' + p, IV.simToGr(R, ivB, c.sim), 'FALKO', 'สตรีมกราฟิกการจำลอง (ช่วงแรกของขบวนแรก)');
     var dc = c.sim ? delayCurve(c) : null;
     add('sim_to_gr_e.' + p, '', 'FALKO', 'ข้อมูลกราฟิกการจำลอง (ว่าง เหมือนไฟล์จริง)');
     add('sim_to_gr_versp.' + p, dc ? dc.versp : '', 'FALKO', 'ขบวนที่ล่าช้าจากการจำลอง' + (dc ? '' : ' (ว่าง: ยังไม่ได้จำลอง)'));
