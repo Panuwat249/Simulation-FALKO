@@ -52,6 +52,11 @@ FALKO.core.topology = (function () {
       c2.sort(function (a, b) { return Math.abs(g.plats[a].y - mainY) - Math.abs(g.plats[b].y - mainY); });
       return c2[0] || null;
     }
+    // สถานีปลายทาง: ใช้ชานชาลาเดียวกันทั้งขาเข้า-ขาออก (กลับหัวบนชานชาลา) ตามไฟล์จริงของ FALKO (CHW12_120, CHW1510851215)
+    //   City : SVB เข้า/ออก SVB_CITY_WB (รางกลาง), PTH เข้า/ออก PTH_EB ; Express : SVB_EXPRESS_EB, MAS_EXPRESS_EB
+    var TERM = { 'SVB|city': 'SVB_CITY_WB', 'PTH|city': 'PTH_EB', 'SVB|express': 'SVB_EXPRESS_EB', 'MAS|express': 'MAS_EXPRESS_EB' };
+    var tp = TERM[code + '|' + (nodeType === 'express' ? 'express' : 'city')];
+    if (tp && g.plats[tp]) return tp;
     var cands = [code + '_' + (nodeType === 'express' ? 'EXPRESS' : 'CITY') + '_' + dir, code + '_' + dir, code + '_CITY_' + dir];
     return cands.find(function (c) { return g.plats[c]; }) || null;
   }
@@ -171,6 +176,7 @@ FALKO.core.topology = (function () {
    * เส้นทางสั้นที่สุดจาก node from ไป node to
    * opts.startEdge = ขอบที่มาถึง from (กันถอยกลับ)
    * opts.reverseCost = ยอมให้กลับหัวกลางทางได้ โดยบวกระยะปรับ (ม.) ต่อครั้ง (ใช้สร้าง route การต่อของ FALKO)
+   * opts.wrongWayCost = ตัวคูณระยะเมื่อวิ่งสวนทิศบนรางหลัก (ให้ route ของ FALKO วิ่งชิดขวาตามทิศรางเหมือนไฟล์จริง)
    * คืน { nodes:[...], edges:[edge idx...], len } หรือ null
    */
   function shortest(from, to, opts) {
@@ -193,7 +199,14 @@ FALKO.core.topology = (function () {
           extra = opts.reverseCost;
         }
         if (inE && inE.t === 'w' && e.t === 'w' && inE.id === e.id) return; // ห้ามเลี้ยวจากขาประแจหนึ่งไปอีกขา
-        var nx = e.a === cur.n ? e.b : e.a, nk = key(nx, e.i), nd = cur.d + e.len + extra;
+        var nx = e.a === cur.n ? e.b : e.a;
+        // opts.wrongWayCost = วิ่งสวนทิศบนรางหลัก (ราง EB y=150000 ไปทางตะวันตก / ราง WB y=200000 ไปทางตะวันออก)
+        //   คิดระยะเป็น x เท่า : ทางนั้นไม่มีสัญญาณ/overlap ของทิศสวน FALKO จำลองไม่ได้ ("no overlap at the stopping point")
+        if (opts.wrongWayCost) {
+          var P = g.nodes[cur.n], Q = g.nodes[nx];
+          if (P[1] === Q[1] && ((P[1] === 150000 && Q[0] < P[0]) || (P[1] === 200000 && Q[0] > P[0]))) extra += e.len * (opts.wrongWayCost - 1);
+        }
+        var nk = key(nx, e.i), nd = cur.d + e.len + extra;
         if (dist[nk] == null || nd < dist[nk]) { dist[nk] = nd; prev[nk] = cur.k; h.push({ d: nd, n: nx, e: e.i, k: nk }); }
       });
     }

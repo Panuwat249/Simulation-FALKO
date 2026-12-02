@@ -207,7 +207,22 @@
   var RV = FALKO.core.pipeline.generate(codeV);
   check('LINEDEF VIA + COLOR #hex: parse ได้', RV.model.errors.length === 0 && RV.model.lineDefs.R1.color === '#eda100' && RV.model.lineDefs.R1.via.EB.length === 2, JSON.stringify(RV.model.lineDefs.R1));
   check('VIA: EB ที่ SVB ใช้รางกลาง (SVB_CITY_WB, y=150000)', TPv.linePlatforms('R1', 'EB', RV.model)[1] === 'SVB_CITY_WB' && gv.plats.SVB_CITY_WB.y === 150000, TPv.linePlatforms('R1', 'EB', RV.model).join(','));
-  check('ไม่มี VIA: EB ที่ SVB ใช้ลูปนอก SVB_CITY_EB', TPv.linePlatforms('R2', 'EB', RV.model)[1] === 'SVB_CITY_EB');
+  // ไม่มี VIA: ปลายทางใช้ชานชาลาเดียวกับไฟล์จริงของ FALKO (EB City เข้า SVB_CITY_WB รางกลาง, WB เข้า PTH_EB) กลับหัวบนชานชาลาได้
+  check('ไม่มี VIA: EB ที่ SVB ใช้ SVB_CITY_WB และ WB ที่ PTH ใช้ PTH_EB (ตามไฟล์จริง)', TPv.linePlatforms('R2', 'EB', RV.model)[1] === 'SVB_CITY_WB' &&
+    TPv.linePlatforms('CITY', 'WB', RV.model).slice(-1)[0] === 'PTH_EB', TPv.linePlatforms('R2', 'EB', RV.model).join(','));
+  // route ของ FALKO: ไม่กลับหัวกลางทาง (นอกชานชาลา) และไม่วิ่งสวนทิศผ่านประแจ 34 (FALKO: "Node 34: There is no overlap at the stopping point")
+  var Rn = FALKO.core.pipeline.generate('PLAN T\nFLEET 6\nMINTURN 1:00\nTRIP R1 LINE CITY\n DIR EB\n SLOT 06:00 22:00 EVERY 15:00\nEND\nTRIP R2 LINE CITY\n DIR WB\n SLOT 06:00 22:00 EVERY 15:00\nEND\n');
+  var netN = FALKO.core.falkoNet.build(Rn.model), gN = TPv.build(), badRev = [], wrong34 = [];
+  var platNode = {}; Object.keys(gN.plats).forEach(function (p) { gN.plats[p].nodes.forEach(function (x) { platNode[x] = 1; }); });
+  netN.routes.forEach(function (r) {
+    for (var k = 1; k + 1 < r.nodes.length; k++) {
+      if (r.nodes[k - 1] === r.nodes[k + 1] && !platNode[r.nodes[k]] && r.nodes[k] !== 318) badRev.push(r.name + '@' + r.nodes[k]);   // 318 = จุดกลับหัวหน้า depot ในไฟล์จริง
+      if (r.nodes[k] === 34 && gN.nodes[r.nodes[k + 1]][0] < gN.nodes[34][0]) wrong34.push(r.name);
+    }
+  });
+  check('FALKO route: กลับหัวเฉพาะบนชานชาลา, ไม่วิ่งสวนทิศผ่านประแจ 34, มีการต่อ L0->L1 และ L1->L0', !badRev.length && !wrong34.length &&
+    netN.conns.some(function (c) { return c.name === 'L0->L1' && c.flag === 1; }) && netN.conns.some(function (c) { return c.name === 'L1->L0' && c.flag === 1; }),
+    'กลับหัวกลางทาง: ' + badRev.join(',') + ' | สวนทิศที่ 34: ' + wrong34.join(','));
   var tA = RV.runs.find(function (r) { return r.trip === 'A'; }), tB = RV.runs.find(function (r) { return r.trip === 'B'; });
   var dA = tA.stops[1].arr - tA.stops[0].dep, dB = tB.stops[1].arr - tB.stops[0].dep;
   check('VIA: รางกลางเร็วกว่าลูปนอก (ไม่ต้องลดความเร็วผ่านประแจ)', dA < dB, dA.toFixed(1) + ' < ' + dB.toFixed(1));
@@ -284,6 +299,8 @@
   function zt(re) { var e = zl.find(function (x) { return re.test(x.name); }); return e ? e.time : null; }
   var tF = zt(/\.FPL$/), tE = zt(/\.exp_pfd$/), tH = zt(/\.hst$/), tO = zt(/oper_intervalle/), tP = zt(/\.par$/);
   check('zip: เวลาไฟล์ FPL < exp_pfd < hst < oper_intervalle < par', tF < tE && tE < tH && tH < tO && tO < tP, [tF, tE, tH, tO, tP].join(' < '));
+  check('.par: หน้าต่าง Time Distance = ชั่วโมงที่มีเที่ยว (ไม่ใช่ 24:00-25:00 ของแผนต้นแบบ)', /Weg-Zeit-Parameter[\s\S]*?\nstartzeit \{ 21600 \} [\s\S]*?\nendzeit \{ 32400 \} /.test(parS),
+    (parS.match(/Weg-Zeit-Parameter[\s\S]*?endzeit[^\r]*/) || [''])[0].replace(/\r\n/g, ' ').slice(-120));
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

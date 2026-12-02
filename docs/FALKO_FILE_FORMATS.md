@@ -51,6 +51,12 @@ M M0 L0+L1 1 0 1 296 2 L0 L1 0.775589                      หรือ "La;Lb" 
   (PTH_EB: EB 6, WB 1280 ; RPR_EB 12 ; MAS_CITY_EB 221 ; SVB_CITY_WB: EB 206, WB 207 ; LKB_WB 141 ; MAS_CITY_WB 230 ; RPR_WB 15)
 - ไฟล์จริงใช้ชานชาลา SVB_CITY_WB (รางกลาง) สำหรับ EB สาย City และ PTH_EB สำหรับ WB ที่มาถึง PTH
 - `.exp_pfd` = เฉพาะ route ของ Line + `d` + `l` (ไม่มี `v`, `M`)
+- ปลายทางกลับหัวบนชานชาลาเดียวกัน: City SVB = SVB_CITY_WB (206 -> 207), PTH = PTH_EB (1280 -> 6) ; Express SVB_EXPRESS_EB, MAS_EXPRESS_EB
+  (เว็ปใช้ค่าเหล่านี้เป็นค่าเริ่มต้นใน `topology.platformName`) ; ถ้าใช้ชานชาลาต่างกัน route การต่อต้องกลับหัวกลางทาง -> FALKO จำลองไม่ได้
+- route ต้องวิ่งตามทิศราง (ราง EB y=150000 ไปตะวันออก, ราง WB y=200000 ไปตะวันตก) วิ่งสวนทิศผ่านประแจ (เช่น node 34 ทางตะวันออกของ MAS)
+  -> Simulation: "Node 34: There is no overlap at the stopping point" ; falkoNet ใช้ `wrongWayCost`
+- เที่ยว depot <-> SVB ในไฟล์จริงกลับหัวที่ node 318 (สัญญาณ H6041) หน้า depot: `278-207-0`, `206-278-0` ; depot <-> PTH วิ่งตรง
+- .par `Weg-Zeit-Parameter startzeit/endzeit` = หน้าต่าง Time Distance Diagram (แม่แบบเป็น 24:00-25:00 -> จอว่าง) เว็ปตั้งเป็น 3 ชม.แรกที่มีเที่ยว
 - ไฟล์ FALKO ทุกไฟล์ขึ้นบรรทัดแบบ CRLF
 
 ## .par ที่ Export (แม่แบบ `js/data/parTemplate.js` = CHW12_120.par จริง)

@@ -22,7 +22,8 @@
 FALKO.core.falkoNet = (function () {
   var TP = FALKO.core.topology, E = FALKO.core.expand;
   var COLORS = ['schwarz', 'blau', 'gelb', 'gruen', 'rot', 'orange'];
-  var DEPOT_NODE = 278, PTH_REV = 'PTH_EB';
+  // 278 = ทางเข้า/ออก depot ; 318 = จุดกลับหัวหน้า depot (สัญญาณ H6041) ที่ไฟล์จริงใช้กับเที่ยว depot <-> SVB
+  var DEPOT_NODE = 278, DEPOT_REV = 318, PTH_REV = 'PTH_EB';
 
   /* node จุดจอดของชานชาลา pn เมื่อวิ่งทิศ dir */
   function stopNode(pn, dir) {
@@ -38,8 +39,9 @@ FALKO.core.falkoNet = (function () {
   }
   /* ต่อเส้นทางผ่านจุด pts (กลับหัวได้ที่แต่ละจุด และกลางทางเมื่อจำเป็น เช่น ออกจากลูปนอกที่ SVB)
    * ถ้าถึงจุดสุดท้ายผิดทิศ ให้วิ่งไปจุดจอดอีกด้านของชานชาลาแล้วกลับหัว */
-  var REV = { reverseCost: 3000 };
-  function sp(a, b) { return TP.shortest(a, b) || TP.shortest(a, b, REV); }
+  // route ของ FALKO วิ่งชิดขวาตามทิศราง (สวนทิศคิดระยะ 8 เท่า) กลับหัวกลางทางเฉพาะเมื่อจำเป็น
+  var FWD = { wrongWayCost: 8 }, REV = { reverseCost: 3000, wrongWayCost: 8 };
+  function sp(a, b) { return TP.shortest(a, b, FWD) || TP.shortest(a, b, REV); }
   function chain(pts, endDir, endPlat) {
     var out = [pts[0]];
     for (var i = 1; i < pts.length; i++) {
@@ -77,7 +79,7 @@ FALKO.core.falkoNet = (function () {
         var color = COLORS[lines.length % COLORS.length], rnames = [], last = null, ok = true;
         for (var k = 0; k + 1 < stops.length; k++) {
           if (stops[k] == null || stops[k + 1] == null) { ok = false; break; }
-          var p = TP.shortest(stops[k], stops[k + 1], { startEdge: last }) || TP.shortest(stops[k], stops[k + 1]);
+          var p = TP.shortest(stops[k], stops[k + 1], { startEdge: last, wrongWayCost: 8 }) || TP.shortest(stops[k], stops[k + 1], FWD);
           if (!p) { ok = false; break; }
           rnames.push(addRoute(p.nodes, color)); last = p.lastEdge;
         }
@@ -91,16 +93,20 @@ FALKO.core.falkoNet = (function () {
     /* ---------- การต่อ (v) ---------- */
     var pthRev = stopNode(PTH_REV, 'WB');   // 1280 : ปลายชานชาลา PTH ฝั่งตะวันตก (กลับหัว)
     function conn(name, from, to, flag, nodes) { if (nodes) conns.push({ name: name, from: from, to: to, flag: flag, route: addRoute(nodes) }); }
+    function viaFor(st) { return st === 'PTH' ? pthRev : DEPOT_REV; }
     lines.forEach(function (L) {
-      // ออกจาก depot ไปทาง PTH กลับหัวที่ปลายชานชาลา PTH แล้ววิ่งไปจุดเริ่ม Line (ถ้าเป็น PTH = ขยับไปจุดจอดฝั่ง EB)
-      conn('DP1->' + L.name, 'DP1', L.name, 0, chain([DEPOT_NODE, pthRev, L.first], L.dir, L.firstPlat));
+      // ออกจาก depot ไปทาง MAS/PTH ก่อน (depot ต่อสายหลักฝั่งนี้เท่านั้น):
+      //   Line เริ่มที่ PTH -> ไปปลายชานชาลา PTH แล้วขยับไปจุดจอดฝั่ง EB (วิ่งรางขาออก WB ตามทิศ)
+      //   Line เริ่มที่อื่น (SVB, MAS, ...) -> กลับหัวที่ node 318 (สัญญาณ H6041) แบบไฟล์จริง CHW12_120 (route 278-207-0)
+      conn('DP1->' + L.name, 'DP1', L.name, 0, chain([DEPOT_NODE, viaFor(L.firstSt), L.first], L.dir, L.firstPlat));
     });
     lines.forEach(function (A) {
       lines.forEach(function (B) {
         if (A === B) return;
         conn(A.name + '->' + B.name, A.name, B.name, A.lastSt === B.firstSt ? 1 : 0, chain([A.last, B.first], B.dir, B.firstPlat));
       });
-      var back = A.lastSt === 'PTH' ? [A.last, DEPOT_NODE] : [A.last, pthRev, DEPOT_NODE];
+      // เข้า depot: จาก PTH ตรงเข้า ; จากที่อื่นกลับหัวที่ node 318 แบบไฟล์จริง (route 206-278-0)
+      var back = A.lastSt === 'PTH' ? [A.last, DEPOT_NODE] : [A.last, DEPOT_REV, DEPOT_NODE];
       conn(A.name + '->DP1', A.name, 'DP1', 0, chain(back));
     });
 

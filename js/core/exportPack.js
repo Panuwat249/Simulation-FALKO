@@ -203,6 +203,16 @@ FALKO.core.exportPack = (function () {
     setKV('Standzeiten/Verspaetung-Parameter', 'zugnummern', vehNos[0] || 11);
     setKV('Verspaetungsverlauf-Szenario-Parameter', 'zugnummern', vehNos.join(' '));
     setKV('Verspaetungsverlauf-Szenario-Parameter', 'farben', vehNos.map(function (n, i) { return 'roygbvs'.charAt(i % 7); }).join(' '));
+    // หน้าต่าง Time Distance Diagram ของ FALKO (แม่แบบตั้งไว้ 24:00-25:00 ของแผนต้นแบบ -> แผนอื่นเห็นจอว่าง)
+    // = 3 ชั่วโมงแรกที่มีเที่ยว Service ; จำลองเริ่มก่อนรถออก depot คันแรก 10 นาที
+    var svcRuns = c.R.sched.allRuns.filter(function (r) { return r.type === 'SERVICE'; });
+    var firstSvc = svcRuns.length ? Math.min.apply(null, svcRuns.map(function (r) { return r.dep; })) : 6 * 3600;
+    var firstAny = Math.min.apply(null, c.R.sched.allRuns.map(function (r) { return r.dep; }).concat([firstSvc]));
+    var wz0 = Math.floor(firstSvc / 3600) * 3600;
+    setKV('Weg-Zeit-Parameter', 'startzeit', wz0);
+    setKV('Weg-Zeit-Parameter', 'endzeit', wz0 + 3 * 3600);
+    setKV('Standzeiten/Verspaetung-Parameter', 'startzeit', wz0);
+    setKV('Animations-Parameter', 'simulationsstart', Math.max(0, Math.floor((firstAny - 600) / 60) * 60));
     var t0 = m.trips.find(function (t) { return t.active !== false; }) || m.trips[0];
     function dw(st, term) { var d = t0 ? E.dwellOf(t0, 'EB', st, term) : (term ? 180 : 30); return term ? [d, Math.round(d * 2 / 3), d, Math.round(d * 5 / 3), 0, 0].join(',') : [d, Math.max(d - 5, 0), d, Math.round(d * 1.5), 0, 0].join(','); }
     var slots = Math.max(1, Math.max.apply(null, [0].concat(m.trips.map(function (t) { return t.slots.length + (t.departs && t.departs.length ? 1 : 0); }))));
