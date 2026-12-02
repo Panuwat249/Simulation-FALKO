@@ -341,6 +341,11 @@
   var RTight = FALKO.core.pipeline.generate('PLAN TT\nTRAINTYPE city_line_120\nFLEET 9\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 04:00 06:00 EVERY 15:00\n DWELL ALL 30\n DWELL PTH 180\n DWELL SVB 180\nEND\n');
   var svbTight = RTight.ops.turnarounds.filter(function (x) { return x.code === 'SVB'; }), maxW = Math.max.apply(null, svbTight.map(function (x) { return x.to - x.from; }));
   check('กลับหัวพอดีเป๊ะ (OFFSET อัตโนมัติ): รอที่ SVB 3 นาที ไม่ใช้ชานชาลาสำรอง', maxW <= 181 && !svbTight.some(function (x) { return x.alt; }), 'รอสูงสุด ' + FALKO.core.time.fmtDur(maxW) + ', รถ ' + RTight.sched.vehicles.length);
+  // Set ไป-กลับต้องเขียนแบบ "La;Lb <offset>" ให้ FALKO ใช้เวลาเที่ยวกลับเดียวกับเว็ป (ไม่ใช่ "+" ที่ FALKO คำนวณเอง)
+  var Mset = NETt.pfdText(NETt.build(RTight.model), RTight.model).split('\n').filter(function (l) { return /^M /.test(l); })[0];
+  var expTt = FALKO.core.exportPack.build(RTight, {}).files.find(function (f) { return /\.exp_fpl$/.test(f.name); }).data.split(/\r?\n/).filter(function (l) { return /^f /.test(l); });
+  var offM = Mset ? +Mset.split(' ')[4] : NaN, offE = +expTt[1].split(' ')[9] - +expTt[0].split(' ')[9];
+  check('.PFD Set ไป-กลับ = "L0;L1 <offset>" ตรงกับ .exp_fpl (FALKO ไม่คำนวณเที่ยวกลับเอง)', /^M M0 L0;L1 1 \d+ 1 0 2 L0 L1 /.test(Mset) && offM === offE, Mset + ' | exp ' + offE);
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

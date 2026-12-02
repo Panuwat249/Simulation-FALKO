@@ -115,7 +115,10 @@ FALKO.core.falkoNet = (function () {
       var ls = ['EB', 'WB'].map(function (d) { return LN[i][d]; }).filter(function (n) { return n && lines.some(function (L) { return L.name === n; }); });
       if (!ls.length) return;
       var turn = Math.round(Math.max(model.minTurn || 0, 0));
-      var withOffset = ls.length === 2 && t.offset != null;
+      // ไป-กลับ: เขียนแบบ "La;Lb <offset>" เสมอ (เหมือน CHW12_120 M1 L2;L3 1 1875) ให้เที่ยวกลับออกตรงกับเว็ป
+      // ถ้าเขียน "La+Lb" (serial) FALKO คำนวณเวลาเที่ยวกลับเอง ช้ากว่าเว็ป 3-4 นาที -> รถกลับไม่ทันเที่ยวถัดไป
+      // FALKO ใช้รถคันอื่นที่รออยู่ -> 2 ขบวนชนกันที่ชานชาลา PTH_EB (conflict ใน Time Distance Diagram ของ FALKO)
+      var withOffset = ls.length === 2 && (t.offset != null || t.effectiveOffset != null);
       sets.push({ name: LN[i].set, struct: ls.join(withOffset ? ';' : '+'), offset: withOffset ? Math.round(t.effectiveOffset || t.offset || 0) : 0,
                   turn: withOffset ? 0 : turn, lines: ls, trip: t, tripIdx: i });
     });
