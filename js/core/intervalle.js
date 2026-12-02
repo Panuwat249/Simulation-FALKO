@@ -30,7 +30,10 @@ FALKO.core.intervalle = (function () {
     for (var i = 0; i + 1 < stops.length; i++) {
       var s = run.stops[i], n = run.stops[i + 1], ts = stops[i], tn = stops[i + 1];
       var pa = platOf(s, i), pb = platOf(n, i + 1); if (!pa || !pb) continue;
-      var leg = run.type === 'SERVICE' && !s.depot && !n.depot ? TP.lineLeg(model, run.line, run.dir, s.st, n.st, s.pass, n.pass) : TP.routeThrough([pa, pb]);
+      // stop ที่เป็น node (จุดกลับหัวหน้า depot = 318) : เส้นทางสั้นสุดถึง/จาก node (กลับหัวที่ node)
+      var leg = s.node != null || n.node != null
+        ? TP.shortest(s.node != null ? s.node : g.plats[pa].mid, n.node != null ? n.node : g.plats[pb].mid)
+        : run.type === 'SERVICE' && !s.depot && !n.depot ? TP.lineLeg(model, run.line, run.dir, s.st, n.st, s.pass, n.pass) : TP.routeThrough([pa, pb]);
       if (!leg || !leg.nodes.length) continue;
       var t0 = ts.dep != null ? ts.dep : ts.arr, t1 = tn.arr != null ? tn.arr : tn.dep;
       var cum = [0];
@@ -82,7 +85,9 @@ FALKO.core.intervalle = (function () {
         var stops = sim && sim.actual[run.trainId] ? sim.actual[run.trainId].stops : run.stops;
         t0 = Math.min(t0, stops[0].dep); t1 = Math.max(t1, stops[stops.length - 1].arr);
         segments(runPath(model, run, stops)).forEach(function (sg) {
-          var m = map[sg.T] || [0, []], tin = Math.round(sg.tIn);
+          // ท่อนที่ไม่รู้ route id (ไม่เคยใช้ในแผนจริง) ไม่เขียน : route id 0 -> FALKO "Fatal Error: Edge '0' does not exist"
+          var m = map[sg.T]; if (!m || !m[0]) return;
+          var tin = Math.round(sg.tIn);
           var req = prevIn != null && tin - prevIn < BLOCK ? prevIn : tin - 5;
           var rel = tin + Math.max(3, Math.min(60, Math.round(len / Math.max(sg.v, 1.5))));
           all.push({ seq: ++seq, ord: order.get(run), veh: veh, fs: m[0], T: sg.T, req: req, tin: tin, rel: rel, a: sg.a, b: sg.b, res: m[1] });

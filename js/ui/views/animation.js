@@ -97,22 +97,38 @@ FALKO.ui.views.animation = (function () {
     }
     for (var i = 0; i < stops.length; i++) {
       var s = stops[i], n = stops[i + 1];
-      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return atPlatform(pf(s, nt), run.dir, s.st);
+      if (s.arr != null && s.dep != null && t >= s.arr && t <= s.dep) return s.node != null ? atNode(s.node, s, n) : atPlatform(pf(s, nt), run.dir, s.st);
       if (n && s.dep != null && t >= s.dep && t <= n.arr) {
         var pa = pf(s, s.pass ? 'main' : nt), pb = pf(n, n.pass ? 'main' : nt);
         // Service ของ Line ที่ลากเอง -> วิ่งตามเส้นที่ลากจริง (ผ่านประแจ/ทางข้ามตามที่ลาก)
-        var leg = ln && s.st !== 'DP1' && n.st !== 'DP1' ? TP.lineLeg(R.model, ln, run.dir, s.st, n.st, s.pass, n.pass)
+        // stop ที่เป็น node (จุดกลับหัวหน้า depot = 318) -> เส้นทางสั้นสุดถึง/จาก node นั้น (กลับหัวที่ node ได้)
+        var leg = s.node != null || n.node != null ? nodeLeg(s.node != null ? s.node : midOf(pa), n.node != null ? n.node : midOf(pb))
+          : ln && s.st !== 'DP1' && n.st !== 'DP1' ? TP.lineLeg(R.model, ln, run.dir, s.st, n.st, s.pass, n.pass)
           : (pa && pb ? TP.routeThrough([pa, pb]) : null);
         var f = (t - s.dep) / Math.max(1, n.arr - s.dep);
         if (!leg) return atPlatform(pa || pb, run.dir, s.st);
         var p = TP.pointAlong(leg.nodes, f), q = TP.pointAlong(leg.nodes, Math.min(1, f + 0.01));
         var x = sc.X(p.x), y = sc.Y(p.y), x2 = sc.X(q.x), y2 = sc.Y(q.y);
         var ang = Math.hypot(x2 - x, y2 - y) > 0.01 ? Math.atan2(y2 - y, x2 - x) : (run.dir === 'EB' ? 0 : Math.PI);
-        return { x: x, y: y, ang: ang, next: n.st, depotLeg: !!(s.depot || n.depot) };
+        return { x: x, y: y, ang: ang, next: n.rev ? 'จุดกลับหัวหน้า depot (node 318)' : n.st, depotLeg: !!(s.depot || n.depot) };
       }
     }
     var l = stops[stops.length - 1];
     return atPlatform(pf(l, nt), run.dir, l.st);
+  }
+  function midOf(pn) { var p = pn && sc.graph.plats[pn]; return p ? p.mid : null; }
+  var nodeLegCache = {};
+  function nodeLeg(a, b) {
+    if (a == null || b == null) return null;
+    var k = a + '>' + b;
+    if (nodeLegCache[k] === undefined) nodeLegCache[k] = TP.shortest(a, b) || null;
+    return nodeLegCache[k];
+  }
+  /* จอดที่ node (กลับหัว) : หันหน้าไปทาง stop ถัดไป */
+  function atNode(nd, s, n) {
+    var c = sc.P(nd), nx = n && n.node == null ? midOf(platOf(n.st, 'EB', 'city')) : null, ang = 0;
+    if (nx != null) { var q = sc.P(nx); ang = q[0] >= c[0] ? 0 : Math.PI; }
+    return { x: c[0], y: c[1], ang: ang, at: 'กลับหัวหน้า depot' };
   }
   /* เที่ยว depot -> Service ที่ต่อกัน { line, dir, code } (คำนวณใหม่ทุกครั้งที่ render) */
   var adjService = new Map();

@@ -27,40 +27,35 @@ FALKO.core.scheduling = (function () {
   }
 
   /*
-   * เที่ยว depot ตามรางจริง (ARL_Mainline.geo): ทางเข้า-ออก depot DP1 ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น
-   * (จาก depot ไปทาง RKH/SVB ตรง ๆ ไม่ได้ ต้องกลับหัว) จึงเป็น
-   *   ออกไป PTH : DP1 -> MAS -> RPR -> PTH                                   (WB)
-   *   ออกไป SVB : DP1 -> MAS -> RPR -> PTH (กลับหัว) -> RPR -> ... -> SVB   (WB แล้ว EB, ไม่รับผู้โดยสาร)
-   *   เข้าจาก PTH: PTH -> RPR -> MAS -> DP1                                   (EB)
-   *   เข้าจาก SVB: SVB -> ... -> RPR -> PTH (กลับหัว) -> RPR -> MAS -> DP1  (WB แล้ว EB)
-   * คืน array ของเที่ยว (1 หรือ 2 ท่อน) ; ท่อนวิ่งเปล่าระหว่าง PTH-SVB มี positioning = true
-   * time = เวลาถึงปลายทาง (OUT) หรือเวลาออกจากปลายทาง (IN)
+   * เที่ยว depot ตามรางจริง (ARL_Mainline.geo) และไฟล์จริงของ FALKO (CHW12_120 route 278-207-0 / 206-278-0):
+   * ทางเข้า-ออก depot DP1 ต่อสายหลักหันไปทาง MAS/PTH จึงไปทาง RKH/SVB ตรง ๆ ไม่ได้ ต้องกลับหัวที่ node 318 (สัญญาณ H6041)
+   *   ออกไป PTH : DP1 -> MAS -> RPR -> PTH                                          (WB)
+   *   ออกไป SVB : DP1 -> [กลับหัวที่ 318 ทางตะวันตกของทางแยก depot] -> RKH -> ... -> SVB   (EB)
+   *   เข้าจาก PTH: PTH -> RPR -> MAS -> DP1                                          (EB)
+   *   เข้าจาก SVB: SVB -> ... -> RKH -> [กลับหัวที่ 318] -> DP1                     (WB)
+   * จุดกลับหัวเป็น stop { st: DP1, depot, pass, rev: true, node: 318, km } : ไฟล์ Export ข้าม, Animation/กราฟวาดตาม node
+   * คืน array ของเที่ยว (ปัจจุบัน 1 ท่อนเสมอ) ; time = เวลาถึงปลายทาง (OUT) หรือเวลาออกจากปลายทาง (IN)
    */
-  var MAIN_NODES = [101, 102, 2103, 104, 2105, 106, 107, 2108], MAIN_CODES = ['PTH', 'RPR', 'MAS', 'RKH', 'HUM', 'BTC', 'LKB', 'SVB'];
+  var REV_NODE = 318;
+  function revKm() {
+    var SPc = FALKO.core.speedProfile, T = FALKO.data.topology;
+    return SPc && T && T.nodes[REV_NODE] ? SPc.xToChainage(T.nodes[REV_NODE][0]) / 1000 : 5.6;
+  }
+  /* สัดส่วนระยะ depot -> 318 เทียบกับ depot -> 318 -> RKH (ใช้แบ่งเวลา) */
+  function revFrac() {
+    var TP = FALKO.core.topology; if (!TP || !FALKO.data.topology) return 0.4;
+    var g = TP.build(), d = g.plats.DP1_EB, r = g.plats.RKH_EB; if (!d || !r) return 0.4;
+    var a = TP.shortest(d.mid, REV_NODE), b = TP.shortest(REV_NODE, r.mid);
+    return a && b ? a.len / (a.len + b.len) : 0.4;
+  }
   function depotRuns(model, kind, terminal, time, errors) {
     var dp = FALKO.data.depots[model.depot.code];
     var outPth = { nodes: [dp.nodeWB, 2103, 102, 101], codes: ['DP', 'MAS', 'RPR', 'PTH'], dir: 'WB' };
     var inPth = { nodes: [101, 102, 2103, dp.nodeEB], codes: ['PTH', 'RPR', 'MAS', 'DP'], dir: 'EB' };
-    var eb = { nodes: MAIN_NODES, codes: MAIN_CODES, dir: 'EB' };
-    var wb = { nodes: MAIN_NODES.slice().reverse(), codes: MAIN_CODES.slice().reverse(), dir: 'WB' };
-    var turn = turnTime(model, {});
-    if (terminal === 'PTH' || terminal === 'SVB') {
-      if (kind === 'OUT') {
-        if (terminal === 'PTH') return [mk(model, 'OUT', outPth, time, true, errors)];
-        var b = mk(model, 'OUT', eb, time, true, errors);                  // PTH -> SVB วิ่งเปล่า
-        var a = mk(model, 'OUT', outPth, b.dep - turn, true, errors);      // depot -> PTH
-        b.positioning = true;
-        // กลับหัวที่ชานชาลา PTH ฝั่ง EB (ชานชาลาที่ออกไป SVB) ; plat = ชานชาลาที่ใช้จริง (animation)
-        a.stops[a.stops.length - 1].plat = 'PTH_EB'; b.stops[0].plat = 'PTH_EB';
-        return [a, b];
-      }
-      if (terminal === 'PTH') return [mk(model, 'IN', inPth, time, false, errors)];
-      var c = mk(model, 'IN', wb, time, false, errors);                    // SVB -> PTH วิ่งเปล่า
-      var d = mk(model, 'IN', inPth, c.arr + turn, false, errors);         // PTH -> depot
-      c.positioning = true;
-      c.stops[c.stops.length - 1].plat = 'PTH_WB'; d.stops[0].plat = 'PTH_WB';
-      return [c, d];
-    }
+    var outSvb = { nodes: [dp.nodeEB, 104, 2105, 106, 107, 2108], codes: ['DP', 'RKH', 'HUM', 'BTC', 'LKB', 'SVB'], dir: 'EB', rev: 1 };
+    var inSvb = { nodes: [2108, 107, 106, 2105, 104, dp.nodeWB], codes: ['SVB', 'LKB', 'BTC', 'HUM', 'RKH', 'DP'], dir: 'WB', rev: 5 };
+    if (terminal === 'PTH') return [mk(model, kind, kind === 'OUT' ? outPth : inPth, time, kind === 'OUT', errors)];
+    if (terminal === 'SVB') return [mk(model, kind, kind === 'OUT' ? outSvb : inSvb, time, kind === 'OUT', errors)];
     // ต้นทาง/ปลายทางอื่น (เช่น MAS ของสาย Express) : ประมาณจาก MAS
     var o = kind === 'OUT' ? { nodes: [dp.nodeWB, 2103], codes: ['DP', terminal], dir: 'WB' } : { nodes: [2103, dp.nodeEB], codes: [terminal, 'DP'], dir: 'EB' };
     return [mk(model, kind, o, time, kind === 'OUT', errors)];
@@ -71,13 +66,21 @@ FALKO.core.scheduling = (function () {
     // ตัวคูณชนิดรถ/TSR ของเที่ยว depot: ใช้ค่าเฉลี่ยทั้งสาย (PTH -> SVB)
     var df = FALKO.core.expand.pairFactor(model, 'PTH', 'SVB', 'EB', 'city');
     for (var i = 1; i < p.nodes.length; i++) times.push(times[i - 1] + seg(model, p.nodes[i - 1], p.nodes[i], errors) * df - (i < p.nodes.length - 1 ? model.passBonus : 0));
+    // กลับหัวที่ 318 : แทรก stop ระหว่าง depot กับ RKH (p.rev = index ของ stop ที่อยู่หลังจุดกลับหัว) เพิ่มเวลากลับหัว
+    var turn = p.rev ? turnTime(model, {}) : 0, revAt = null;
+    if (p.rev) {
+      var k = p.rev, seg0 = times[k] - times[k - 1], f = p.dir === 'EB' ? revFrac() : 1 - revFrac();
+      revAt = times[k - 1] + seg0 * f;
+      for (var q = k; q < times.length; q++) times[q] += turn;
+    }
     var total = times[times.length - 1], dep = atEnd ? time - total : time, n = p.codes.length;
     var stops = p.codes.map(function (c, i) {
       var t = dep + times[i];
       return { st: c === 'DP' ? model.depot.code : c, arr: i === 0 ? null : t, dep: i === n - 1 ? null : t, pass: i > 0 && i < n - 1, depot: c === 'DP' };
     });
+    if (p.rev) stops.splice(p.rev, 0, { st: model.depot.code, arr: dep + revAt, dep: dep + revAt + turn, pass: true, depot: true, rev: true, node: REV_NODE, km: revKm() });
     return { type: kind === 'OUT' ? 'PULL_OUT' : 'PULL_IN', trip: kind === 'OUT' ? 'ออกจาก depot' : 'เข้า depot',
-             line: 'DEPOT', dir: p.dir, origin: stops[0].st, dest: stops[n - 1].st,
+             line: 'DEPOT', dir: p.dir, origin: stops[0].st, dest: stops[stops.length - 1].st,   // หลังแทรกจุดกลับหัว
              dep: dep, arr: dep + total, stops: stops, termDwell: 0 };
   }
   /* เวลาตั้งแต่เริ่มท่อนแรกถึงจบท่อนสุดท้าย */

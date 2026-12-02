@@ -80,7 +80,7 @@ FALKO.ui.views.tdd = (function () {
   function rawPoints(stops) {
     var pts = [];
     stops.forEach(function (s) {
-      var km = kmOf(s.st);
+      var km = s.km != null ? s.km : kmOf(s.st);   // s.km = จุดกลับหัวหน้า depot (node 318) ของเที่ยวเข้า/ออก depot ฝั่ง SVB
       if (s.arr != null) pts.push([km, s.arr]);
       if (s.dep != null && s.dep !== s.arr) pts.push([km, s.dep]);
     });

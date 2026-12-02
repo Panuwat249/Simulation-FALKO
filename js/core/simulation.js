@@ -53,7 +53,7 @@ FALKO.core.simulation = (function () {
       var ready = vehReady[r.vehicle] != null ? vehReady[r.vehicle] : -Infinity;
       var out = [], t;
       for (var i = 0; i < r.stops.length; i++) {
-        var s = r.stops[i], a = { st: s.st, arr: null, dep: null, pass: s.pass, depot: s.depot, plat: s.plat };
+        var s = r.stops[i], a = { st: s.st, arr: null, dep: null, pass: s.pass, depot: s.depot, plat: s.plat, node: s.node, km: s.km, rev: s.rev };
         if (i === 0) {
           t = Math.max(s.dep, ready);
           a.dep = t;
