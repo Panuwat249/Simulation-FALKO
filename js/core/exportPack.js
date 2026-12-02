@@ -75,7 +75,8 @@ FALKO.core.exportPack = (function () {
         var off = (dir === 'WB' && t.dir === 'BOTH' ? t.effectiveOffset || 0 : 0) + (t.gap || 0);
         var ln = c.lineNames[i][dir], nm = t.name + '_' + ln + '0'; names.push(nm);
         var parts = ['f', nm, ln, '0 -1 1 0 0', t.slots.length];
-        t.slots.forEach(function (s) { var hws = s.headways && s.headways.length ? s.headways : [s.headway]; parts.push(s.start + off, hws.length); hws.forEach(function (x) { parts.push(x); }); parts.push(s.end + off); });
+        // วินาทีเต็มเหมือนไฟล์จริง (OFFSET อัตโนมัติมีเศษทศนิยม)
+        t.slots.forEach(function (s) { var hws = s.headways && s.headways.length ? s.headways : [s.headway]; parts.push(Math.round(s.start + off), hws.length); hws.forEach(function (x) { parts.push(Math.round(x)); }); parts.push(Math.round(s.end + off)); });
         parts.push('-1.000000'); out.push(parts.join(' '));
       });
     });

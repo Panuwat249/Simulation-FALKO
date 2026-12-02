@@ -100,6 +100,35 @@
       if (res.error) { D.toast(res.error); return; }
       commit(res.text, 'ตั้ง ' + S.qFrom + '-' + S.qTo + ' ทุก ' + S.qEvery + ' นาที (แก้ ' + res.changes.length + ' จุด)');
     }
+    /* หาเวลาเริ่ม (และ OFFSET) ที่ไม่ conflict อัตโนมัติ : core/advisor.js */
+    function suggest() {
+      var f = T.parseClock(S.qFrom), t = T.parseClock(S.qTo), hw = T.parseDuration(S.qEvery);
+      if (isNaN(f) || isNaN(t) || t <= f || !(hw >= 60)) { D.toast('กรอกเวลาเป็น HH:MM และความถี่ นาที:วินาที (อย่างน้อย 1:00)'); return; }
+      if (!FALKO.core.advisor) { D.toast('ไม่มีตัวช่วย (core/advisor.js)'); return; }
+      S.adv = { busy: true, label: S.quickTrip + ' ' + S.qFrom + '-' + S.qTo + ' ทุก ' + S.qEvery }; render();
+      setTimeout(function () {   // ให้หน้าจอแสดง "กำลังค้นหา" ก่อนคำนวณ
+        var r = FALKO.core.advisor.suggestStart(S.code, S.quickTrip, f, t, hw, { step: 30 });
+        S.adv = { busy: false, label: S.adv.label, r: r, hw: hw, f: f }; render();
+      }, 30);
+    }
+    function adviceCard() {
+      var a = S.adv; if (!a) return null;
+      if (a.busy) return h('div', { class: 'advice' }, [D.msgItem('ok', 'กำลังหาเวลาเริ่มที่ไม่ conflict ให้ ' + a.label + ' ...')]);
+      var b = a.r.best; if (!b) return h('div', { class: 'advice' }, [D.msgItem('error', 'หาไม่ได้: ตรวจชื่อ Trip และช่วงเวลา')]);
+      function clk(x) { return Math.round(x) % 60 ? T.fmt(x) : T.fmt(x, false); }   // แสดงวินาทีเมื่อไม่ลงตัว (เช่น 07:03:30)
+      var sh = b.shift === 0 ? 'ตามเวลาที่กรอก' : (b.shift > 0 ? 'ช้ากว่าที่กรอก ' : 'เร็วกว่าที่กรอก ') + (b.shift ? T.fmtDur(Math.abs(b.shift)) : '');
+      var head = b.n === 0
+        ? 'แนะนำ: เริ่ม ' + clk(b.from) + ' ถึง ' + clk(b.to) + ' ทุก ' + G.dur(a.hw) + ' นาที (' + sh + ')' + (b.offset != null ? ' และ OFFSET ' + G.dur(b.offset) : '') + ' : ไม่มี conflict, ใช้รถ ' + b.vehicles + ' ขบวน'
+        : 'ยังหาแบบที่ไม่ conflict เลยไม่ได้ ดีที่สุด: เริ่ม ' + clk(b.from) + (b.offset != null ? ' OFFSET ' + G.dur(b.offset) : '') + ' เหลือ ' + (b.errors ? 'error ' + b.errors + ' + ' : '') + 'conflict ' + b.conflicts.length + ' จุด (เทียบเวลาที่กรอก ' + a.r.base.conflicts.length + ' จุด)';
+      var ul = h('ul', { class: 'msgs' });
+      b.conflicts.slice(0, 4).forEach(function (c) { ul.appendChild(D.msgItem('error', c.msg)); });
+      if (b.errors && b.vehicles && FALKO.core.pipeline) ul.appendChild(D.msgItem('warning', 'รถไม่พอ (FLEET): ใช้ปุ่ม "ตั้งให้พอดีกับที่ต้องใช้" ด้านบน หรือลดความถี่'));
+      return h('div', { class: 'advice' }, [D.msgItem(b.n === 0 ? 'ok' : 'warning', head), ul,
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
+          h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { S.adv = null; commit(b.code, 'ใช้เวลาเริ่มที่แนะนำ ' + T.fmt(b.from, false) + (b.offset != null ? ' OFFSET ' + G.dur(b.offset) : '')); } }, ['ใช้แบบที่แนะนำ']),
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { S.adv = null; render(); } }, ['ปิด'])]),
+        h('p', { class: 'sub', style: 'margin:6px 0 0', text: 'ตรวจ ' + a.r.tried + ' แบบ (เลื่อนทีละ 30 วินาที ครบหนึ่งรอบความถี่ และ OFFSET +-10 นาที) ด้วยการตรวจ conflict เดียวกับหน้าหลัก: MINHEADWAY, แซงกัน, รางจอด, จองเส้นทางชนกันแบบ FALKO' })]);
+    }
     function applyAllDay() {
       var hw = T.parseDuration(S.qAll); if (!(hw >= 60)) { D.toast('ความถี่ไม่ถูกต้อง'); return; }
       var all = [];
@@ -116,7 +145,9 @@
       h('div', { class: 'quick' }, [
         h('div', { class: 'qrow' }, [h('span', { class: 't', text: 'ใส่ลงใน Trip' }), tripSeg]),
         h('div', { class: 'qrow' }, [h('span', { class: 't', text: 'ช่วงเวลา' }), qi('qFrom', '07:00', 'เวลาเริ่ม'), h('span', { text: 'ถึง' }), qi('qTo', '09:00', 'เวลาสิ้นสุด'), h('span', { text: 'ทุก' }), qi('qEvery', '7:00', 'ความถี่ นาที:วินาที'), h('span', { text: 'นาที' }),
-          h('span', { class: 'grow' }), h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: applyRange }, ['ใช้'])]),
+          h('span', { class: 'grow' }), h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: applyRange }, ['ใช้']),
+          h('button', { class: 'btn btn-sm', type: 'button', title: 'หาเวลาเริ่ม (และ OFFSET) ใกล้เวลาที่กรอกที่สุดที่ไม่ conflict', onclick: suggest }, [D.icon('search'), 'หาเวลาเริ่มที่ไม่ conflict'])]),
+        adviceCard(),
         h('div', { class: 'qrow' }, [h('span', { class: 't', text: 'ตัวช่วยเลือกช่วง' }),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { S.qFrom = '07:00'; S.qTo = '09:00'; render(); } }, ['Peak เช้า 07-09']),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { S.qFrom = '17:00'; S.qTo = '20:00'; render(); } }, ['Peak เย็น 17-20']),

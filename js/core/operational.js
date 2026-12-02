@@ -79,6 +79,43 @@ FALKO.core.operational = (function () {
     });
   }
 
+  /*
+   * จองเส้นทางชนกัน (แบบ Routing ของ FALKO) : ใช้ช่วงเวลาจองท่อนเส้นทาง + resource ระบบสัญญาณ (core/intervalle.js)
+   * ขบวนหลังต้องเข้าท่อนที่ใช้ resource เดียวกันหลังขบวนหน้าปล่อยแล้วอย่างน้อย ROUTE_LEAD วินาที (เวลาตั้ง route)
+   * ROUTE_LEAD = 60 คาลิเบรตกับแผนจริงที่ FALKO สร้างได้ (CHW1510851215, CHW151215 = 0 conflict) ; ค่ามากกว่านี้แผนจริงจะติด
+   * จับได้เช่น ทางข้ามหน้า SVB (ขบวนออก WB ตัดหน้าขบวนเข้า EB) และเที่ยวเข้า depot ตัดหน้าขบวน EB ที่ MAS
+   * ต้องมี data/topology.js + data/intervalleRef.js + core/intervalle.js (ไม่มี = ข้าม)
+   */
+  var ROUTE_LEAD = 60;
+  function routeCheck(model, sched, out) {
+    var IV = FALKO.core.intervalle;
+    if (!IV || !FALKO.data.intervalleRef || !FALKO.data.topology || !sched.vehicles.length) return;
+    var B = IV.build({ model: model, sched: sched }, null), byRes = {}, seen = {};
+    B.list.forEach(function (x) { x.res.forEach(function (r) { (byRes[r] = byRes[r] || []).push(x); }); });
+    var N = FALKO.data.topology.nodes, SPc = FALKO.core.speedProfile;
+    function stationNear(node) {
+      if (!SPc || !N[node]) return '';
+      var km = SPc.xToChainage(N[node][0]) / 1000, best = null;
+      FALKO.data.stations.forEach(function (s) { if (!best || Math.abs(s.km - km) < Math.abs(best.km - km)) best = s; });
+      return best ? best.code : '';
+    }
+    function runAt(veh, t) { var v = sched.vehicles.find(function (w) { return 10 + w.idx === veh; }); if (!v) return null; return v.runs.find(function (r) { return r.dep - 120 <= t && r.arr + 120 >= t; }) || null; }
+    Object.keys(byRes).forEach(function (res) {
+      var L = byRes[res].sort(function (a, b) { return a.tin - b.tin; });
+      for (var i = 1; i < L.length; i++) {
+        var A = L[i - 1], Bx = L[i];
+        if (A.veh === Bx.veh || A.rel <= Bx.tin - ROUTE_LEAD) continue;
+        var key = Math.min(A.veh, Bx.veh) + '-' + Math.max(A.veh, Bx.veh) + '@' + Math.floor(Bx.tin / 300);
+        if (seen[key]) continue; seen[key] = 1;
+        var ra = runAt(A.veh, A.tin), rb = runAt(Bx.veh, Bx.tin), st = stationNear(A.a);
+        function nm(r, veh) { return r ? r.trainId + (r.type === 'SERVICE' ? ' ' + r.dir : r.type === 'PULL_OUT' ? ' (ออก depot)' : ' (เข้า depot)') : 'รถ ' + veh; }
+        out.conflicts.push({ severity: 'error', kind: 'ROUTE', time: Bx.tin, station: st, runs: [ra && ra.trainId, rb && rb.trainId],
+          msg: 'จองเส้นทางชนกันใกล้ ' + st + ' ' + T.fmt(Bx.tin) + ': ' + nm(rb, Bx.veh) + ' ต้องใช้ท่อนเดียวกับ ' + nm(ra, A.veh) +
+               ' ที่ยังไม่ปล่อย (ปล่อย ' + T.fmt(A.rel) + ') ต้องห่างอย่างน้อย ' + ROUTE_LEAD + ' วินาที (FALKO: Trip cannot be fulfilled / conflict) -> เลื่อนเวลาเริ่มหรือ OFFSET' });
+      }
+    });
+  }
+
   /* ระยะห่างระหว่างขบวนที่ต้นทาง แยกทิศ (ใช้ทั้งตรวจ MAXHEADWAY และกราฟความถี่) */
   function originHeadways(runs) {
     var res = { EB: [], WB: [] };
@@ -162,6 +199,7 @@ FALKO.core.operational = (function () {
     var out = { conflicts: [] };
     headwayCheck(model, sched.allRuns, out);
     overtakeCheck(model, sched.allRuns, out);
+    routeCheck(model, sched, out);
     terminalOccupancy(model, sched.vehicles, out);
     depotOccupancy(model, sched.vehicles, out);
     var hw = originHeadways(sched.allRuns);

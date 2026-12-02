@@ -48,6 +48,9 @@
 .qrow .t { font-size: var(--fs-sm); font-weight: var(--fw-medium); min-width: 120px; }
 .qrow .input { width: 92px; min-height: 32px; }
 .qrow .grow { flex: 1; }
+/* ผลของตัวช่วยหาเวลาเริ่มที่ไม่ conflict */
+.advice { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-lg); border: 1px solid var(--c-border); background: var(--c-surface); }
+.advice .msgs { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
 
 /* trip cards */
 .trip-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }

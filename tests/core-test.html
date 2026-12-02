@@ -41,6 +41,7 @@
 <script src="../js/data/intervalleRef.js"></script>
 <script src="../js/core/falkoNet.js"></script>
 <script src="../js/core/intervalle.js"></script>
+<script src="../js/core/advisor.js"></script>
 <script src="../js/core/exportPack.js"></script>
 <script>
   var out = document.getElementById('out'), results = [];
@@ -321,6 +322,15 @@
   var RFl = FALKO.core.pipeline.generate('PLAN F\nFLEET 2\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 06:00 09:00 EVERY 9:00\nEND\n');
   var fplFl = FALKO.core.exportPack.build(RFl, {}).files.find(function (f) { return /\.FPL$/.test(f.name); }).data, nFl = RFl.sched.vehicles.length;
   check('.FPL: F ใช้จำนวนรถที่ต้องใช้จริงเมื่อ FLEET ไม่พอ', nFl > 2 && new RegExp('\\nF FZ1 city_line_130 ' + nFl + ' 1 11-' + (10 + nFl) + ' ').test(fplFl), (fplFl.match(/\nF [^\r\n]*/) || [''])[0] + ' (ต้องใช้ ' + nFl + ')');
+  // จองเส้นทางชนกันแบบ FALKO (ROUTE) + ตัวช่วยหาเวลาเริ่มที่ไม่ conflict
+  var conflictCode = FALKO.data.presets[2].code.replace('SLOT 09:10 16:57 EVERY 12:00', 'SLOT 09:10 16:59 EVERY 12:00').replace(/SLOT 16:58 20:00 EVERY 7:00[^\n]*/, 'SLOT 17:00 20:00 EVERY 7:00');
+  var RCf = FALKO.core.pipeline.generate(conflictCode), routeC = RCf.ops.conflicts.filter(function (c) { return c.kind === 'ROUTE'; });
+  check('ROUTE: จับการจองเส้นทางชนกัน (16:58 กับ 17:00 ห่างแค่ 2 นาที)', routeC.length > 0, routeC.slice(0, 1).map(function (c) { return c.msg; }).join(''));
+  var adv = FALKO.core.advisor.suggestStart(conflictCode, 'DAY', 17 * 3600, 20 * 3600, 420, { step: 30 });
+  check('ตัวช่วยหาเวลาเริ่ม: เจอแบบไม่ conflict (เดิมมี ' + adv.base.conflicts.length + ')', adv.base.conflicts.length > 0 && adv.best.n === 0,
+    'เริ่ม ' + FALKO.core.time.fmt(adv.best.from) + ' OFFSET ' + adv.best.offset + ' เหลือ ' + adv.best.n + ' (ลอง ' + adv.tried + ' แบบ)');
+  var expT = FALKO.core.exportPack.build(R, {}).files.find(function (f) { return /\.exp_fpl$/.test(f.name); }).data;
+  check('.exp_fpl: เวลาเป็นวินาทีเต็ม', !/\d\.\d{3,}/.test(expT.replace(/-1\.000000|0\.\d{6}/g, '')));
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 
