@@ -64,8 +64,11 @@ frequency.html : js/pages/frequency.js
 - หลังแก้ js/css ทุกครั้ง รัน `tools/bump-version.ps1` (เปลี่ยน `?v=` ใน index.html / frequency.html) ไม่งั้นเบราว์เซอร์ใช้ไฟล์เก่าจาก cache
 - ชื่อ Line ใช้ `expand.lineNames(model)` ที่เดียว (L0, L1, ... เรียงตามทิศที่ Trip วิ่งจริง) ทั้งหน้าจอ, FPL, export
 - เที่ยว depot (`scheduling.depotRuns`): depot DP1 ต่อกับสายหลักฝั่ง MAS/PTH เท่านั้น (ตามรางจริง ไป RKH ตรง ๆ ไม่ได้)
-  ออก/เข้า ทาง SVB: DP1 -> กลับหัวที่ node 318 (สัญญาณ H6041, ตามไฟล์จริง FALKO) -> RKH -> ... -> SVB และกลับกัน
-  จุดกลับหัวเป็น stop `{ rev: true, node: 318, km, pass: true, depot: true }` (Export ข้าม, TDD ใช้ km, Animation/intervalle ใช้ node)
+  ออก/เข้า ทาง SVB (หน้าเว็ป, ผู้ใช้เลือก): DP1 -> PTH (กลับหัวที่ PTH_EB) -> วิ่งเปล่าไป SVB และกลับกัน ; ท่อนวิ่งเปล่ามี `positioning: true`
+  (ไฟล์ Export ของ FALKO ใช้ route ของไฟล์จริง กลับหัวที่ node 318 : falkoNet) ; mk() ยังรองรับ stop แบบ node (`rev`, `node`, `km`)
+- ห้ามแซงกัน: `scheduling.separateDepotMoves` เลื่อนชุดเที่ยว depot (ออก = เร็วขึ้น, เข้า = ช้าลง ทีละ 30 วิ ไม่เกิน 2 ชม.)
+  จนไม่แซงและห่างขบวนอื่นทิศเดียวกัน >= MINHEADWAY ; `operational.overtakeCheck` แจ้ง conflict `OVERTAKE` (ระหว่างสถานี
+  และในสถานีที่ไม่มีรางหลีก ; MAS, HUM แซงได้)
   stop ที่กลับหัวมี `plat` (PTH_EB / PTH_WB) ; นับ depot ใช้เฉพาะท่อนที่ปลายเป็น depot
 - Export: `core/falkoNet.js` สร้าง .PFD ครบ (route/d/l/v/M) ให้ .FPL อ้าง Set M0.. ได้ (ไม่งั้น FALKO: "Path 'M0' unknown")
   .zip = `<แผน>/` (ไฟล์ scenario FALKO แบบ CRLF เหมือน แผนปัจจุบัน/CHW12_120), `<แผน>_Excel/`, `<แผน>_Extra/` (README, .zug, โค้ดแผน)

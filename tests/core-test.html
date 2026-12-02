@@ -236,20 +236,30 @@
   var LNt = FALKO.core.expand.lineNames({ trips: [{ dir: 'EB' }, { dir: 'WB' }, { dir: 'BOTH' }] });
   check('lineNames: L0 / L1 / L2+L3', LNt[0].EB === 'L0' && !LNt[0].WB && LNt[1].WB === 'L1' && LNt[2].EB === 'L2' && LNt[2].WB === 'L3', JSON.stringify(LNt));
 
-  // เที่ยวออก/เข้า depot ฝั่ง SVB: depot หันไปทาง MAS/PTH -> ออกไปทางตะวันตก กลับหัวที่ node 318 (สัญญาณ H6041) แล้วค่อยวิ่งไป RKH
-  // เหมือนไฟล์จริงของ FALKO (CHW12_120 route 278-207-0 / 206-278-0)
+  // เที่ยวออก/เข้า depot ฝั่ง SVB ในเว็ป: depot ต่อสายหลักฝั่ง MAS/PTH -> DP1 -> PTH (กลับหัว) -> วิ่งเปล่าไป SVB (แบบที่ผู้ใช้เลือก)
   var RD = FALKO.core.pipeline.generate('PLAN D\nFLEET 6\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 06:00 08:00 EVERY 15:00\n OFFSET 0\nEND\n');
-  var vSvb = RD.sched.vehicles.find(function (v) { return v.runs[0].dest === 'SVB'; });
-  var pOut = vSvb && vSvb.runs[0], revS = pOut && pOut.stops[1];
-  check('Pull-Out ไป SVB: DP1 -> กลับหัวที่ node 318 -> RKH -> ... -> SVB (เหมือน FALKO)', pOut && pOut.type === 'PULL_OUT' && revS.rev && revS.node === 318 &&
-    revS.dep > revS.arr && revS.km < 6.12 && pOut.stops[2].st === 'RKH' && pOut.stops[pOut.stops.length - 1].st === 'SVB' && vSvb.runs[1].type === 'SERVICE',
-    pOut && pOut.stops.map(function (s) { return (s.rev ? 'REV318' : s.st) + '@' + FALKO.core.time.fmt(s.dep != null ? s.dep : s.arr); }).join(' > '));
-  var pIn = RD.sched.allRuns.find(function (r) { return r.type === 'PULL_IN' && r.origin === 'SVB'; });
-  check('Pull-In จาก SVB: ... -> RKH -> กลับหัวที่ 318 -> DP1', !pIn || (pIn.stops[pIn.stops.length - 2].rev && pIn.stops[pIn.stops.length - 3].st === 'RKH'),
-    pIn ? pIn.stops.map(function (s) { return s.rev ? 'REV318' : s.st; }).join('>') : 'ไม่มี');
-  // ไฟล์ Export ไม่เขียนจุดกลับหัว (stop pass) เป็นสถานี
-  var hstD = FALKO.core.exportPack.build(RD, {}).files.find(function (f) { return /\.hst$/.test(f.name); }).data;
-  check('.hst: เที่ยว depot ฝั่ง SVB ไม่มีบรรทัดสถานีที่จุดกลับหัว', !/\nh DP1 \d+ \d+ DP1_\w+ \d+ 1 \$\r?\nh DP1 /.test(hstD));
+  var vSvb = RD.sched.vehicles.find(function (v) { return v.runs[1].type === 'PULL_OUT'; });
+  check('Pull-Out ไป SVB: DP1 -> PTH (กลับหัว) -> SVB ไม่กระโดดไป RKH', vSvb && vSvb.runs[0].stops.map(function (s) { return s.st; }).join('>') === 'DP1>MAS>RPR>PTH' &&
+    vSvb.runs[1].positioning && vSvb.runs[1].stops[0].st === 'PTH' && vSvb.runs[1].stops[vSvb.runs[1].stops.length - 1].st === 'SVB' && vSvb.runs[2].type === 'SERVICE',
+    vSvb && vSvb.runs.slice(0, 3).map(function (r) { return r.type + ' ' + r.stops[0].st + '>' + r.stops[r.stops.length - 1].st + ' ' + FALKO.core.time.fmt(r.dep); }).join(' | '));
+  var noRkhDepot = RD.sched.allRuns.every(function (r) { if (r.type === 'SERVICE') return true; var c = r.stops.map(function (s) { return s.st; }); var k = c.indexOf('DP1'); return k < 0 || (c[k + 1] || c[k - 1]) === 'MAS'; });
+  check('เที่ยว depot ทุกเที่ยวเข้า/ออก DP1 ทาง MAS เท่านั้น', noRkhDepot);
+
+  // ห้ามแซงกัน: วิ่งเปล่าไม่จอดสถานีเร็วกว่ารถ Service จึงต้องเลื่อนเวลาไม่ให้ไล่ทัน/แซง และห่างอย่างน้อย MINHEADWAY
+  function overtakes(Rx) { return Rx.ops.conflicts.filter(function (c) { return c.kind === 'OVERTAKE'; }); }
+  var ROv = FALKO.core.pipeline.generate('PLAN O\nFLEET 20\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 05:30 09:00 EVERY 6:00\n OFFSET 0\nEND\n');
+  check('ไม่มีการแซงกัน: แผนถี่ 6 นาที + วิ่งเปล่าไป SVB', overtakes(ROv).length === 0 && overtakes(RD).length === 0 && overtakes(R).length === 0, overtakes(ROv).slice(0, 2).map(function (c) { return c.msg; }).join(' | '));
+  // ตัวตรวจจับการแซงต้องทำงานจริง: สร้างตารางที่ขบวนหลังวิ่งเร็วกว่าจนแซง
+  var ra = { trainId: 'A', vehicle: 1, dir: 'EB', type: 'SERVICE', origin: 'PTH', dest: 'MAS', dep: 100, arr: 600, stops: [{ st: 'PTH', dep: 100 }, { st: 'RPR', arr: 400, dep: 430 }, { st: 'MAS', arr: 600 }] },
+      rb = { trainId: 'B', vehicle: 2, dir: 'EB', type: 'PULL_OUT', origin: 'PTH', dest: 'MAS', dep: 200, arr: 500, stops: [{ st: 'PTH', dep: 200 }, { st: 'RPR', arr: 300, dep: 300, pass: true }, { st: 'MAS', arr: 500 }] };
+  var Rf = FALKO.core.operational.run(RD.model, { vehicles: [], allRuns: [ra, rb] });
+  var ovF = overtakes({ ops: Rf });
+  // แซงในสถานี RPR (ไม่มีรางหลีก): C เข้าก่อนแต่ D ออกก่อน ; ที่ HUM (มีลูป) แซงได้
+  var rc = { trainId: 'C', vehicle: 3, dir: 'EB', type: 'SERVICE', origin: 'PTH', dest: 'MAS', dep: 100, arr: 700, stops: [{ st: 'PTH', dep: 100 }, { st: 'RPR', arr: 300, dep: 500 }, { st: 'MAS', arr: 700 }] },
+      rd = { trainId: 'D', vehicle: 4, dir: 'EB', type: 'SERVICE', origin: 'PTH', dest: 'MAS', dep: 200, arr: 600, stops: [{ st: 'PTH', dep: 200 }, { st: 'RPR', arr: 350, dep: 400 }, { st: 'MAS', arr: 600 }] };
+  var ovS = overtakes({ ops: FALKO.core.operational.run(RD.model, { vehicles: [], allRuns: [rc, rd] }) });
+  check('ตัวตรวจการแซงจับได้ (ระหว่างสถานี และในสถานีที่ไม่มีรางหลีก)', ovF.length >= 1 && ovS.some(function (c) { return /ที่ RPR/.test(c.msg); }),
+    ovF.concat(ovS).map(function (c) { return c.msg; }).join(' | '));
 
   // .PFD ต้องนิยาม Set (M0..) ที่ .FPL อ้างถึง ไม่งั้น FALKO แจ้ง "Path 'M0' unknown" ; route ทุกตัวที่ Line/การต่อใช้ต้องมี
   var NETt = FALKO.core.falkoNet;

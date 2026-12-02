@@ -39,6 +39,46 @@ FALKO.core.operational = (function () {
     });
   }
 
+  /*
+   * ห้ามแซงกัน (ตามความเป็นจริง) : ทุกเที่ยวรวมเที่ยว depot / วิ่งเปล่า ทิศเดียวกัน
+   *   1. ระหว่างสถานี X -> Y มีรางเดียว : ขบวนที่ออก X ก่อนต้องถึง Y ก่อน
+   *   2. ในสถานีที่ไม่มีรางหลีก (นอกจาก MAS, HUM ที่มีราง express/ลูป city) : ขบวนที่เข้าก่อนต้องออกก่อน
+   */
+  var PASSING_STATIONS = { MAS: 1, HUM: 1 };
+  function overtakeCheck(model, runs, out) {
+    var seg = {}, stn = {};
+    runs.forEach(function (r) {
+      var st = r.stops;
+      for (var i = 0; i < st.length; i++) {
+        var a = st[i]; if (a.depot || a.node != null) continue;
+        var b = st[i + 1];
+        if (b && !b.depot && b.node == null) {
+          var d = a.dep != null ? a.dep : a.arr, ar = b.arr != null ? b.arr : b.dep;
+          if (d != null && ar != null) (seg[r.dir + '|' + a.st + '|' + b.st] = seg[r.dir + '|' + a.st + '|' + b.st] || []).push({ d: d, a: ar, r: r });
+        }
+        if (a.arr != null && a.dep != null && i > 0 && i < st.length - 1) (stn[r.dir + '|' + a.st] = stn[r.dir + '|' + a.st] || []).push({ a: a.arr, d: a.dep, r: r });
+      }
+    });
+    function name(r) { return r.trainId + (r.type === 'SERVICE' ? '' : r.type === 'PULL_OUT' ? ' (ออก depot)' : ' (เข้า depot)'); }
+    Object.keys(seg).forEach(function (k) {
+      var p = k.split('|'), list = seg[k].sort(function (x, y) { return x.d - y.d; });
+      for (var i = 1; i < list.length; i++) {
+        var A = list[i - 1], B = list[i];
+        if (A.r.vehicle !== B.r.vehicle && B.a < A.a) out.conflicts.push({ severity: 'error', kind: 'OVERTAKE', time: B.d, station: p[1], dir: p[0], runs: [A.r.trainId, B.r.trainId],
+          msg: p[0] + ' ระหว่าง ' + p[1] + '-' + p[2] + ': ขบวน ' + name(B.r) + ' ออก ' + T.fmt(B.d) + ' แซง ' + name(A.r) + ' ที่ออก ' + T.fmt(A.d) + ' (ถึง ' + p[2] + ' ' + T.fmt(B.a) + ' ก่อน ' + T.fmt(A.a) + ') แต่ละทิศมีรางเดียว แซงกันไม่ได้' });
+      }
+    });
+    Object.keys(stn).forEach(function (k) {
+      var p = k.split('|'); if (PASSING_STATIONS[p[1]]) return;
+      var list = stn[k].sort(function (x, y) { return x.a - y.a; });
+      for (var i = 1; i < list.length; i++) {
+        var A = list[i - 1], B = list[i];
+        if (A.r.vehicle !== B.r.vehicle && B.d < A.d) out.conflicts.push({ severity: 'error', kind: 'OVERTAKE', time: B.d, station: p[1], dir: p[0], runs: [A.r.trainId, B.r.trainId],
+          msg: p[0] + ' ที่ ' + p[1] + ': ขบวน ' + name(B.r) + ' ออก ' + T.fmt(B.d) + ' ก่อน ' + name(A.r) + ' ที่เข้าสถานีก่อน แต่ ' + p[1] + ' ไม่มีรางหลีก' });
+      }
+    });
+  }
+
   /* ระยะห่างระหว่างขบวนที่ต้นทาง แยกทิศ (ใช้ทั้งตรวจ MAXHEADWAY และกราฟความถี่) */
   function originHeadways(runs) {
     var res = { EB: [], WB: [] };
@@ -121,6 +161,7 @@ FALKO.core.operational = (function () {
   function run(model, sched) {
     var out = { conflicts: [] };
     headwayCheck(model, sched.allRuns, out);
+    overtakeCheck(model, sched.allRuns, out);
     terminalOccupancy(model, sched.vehicles, out);
     depotOccupancy(model, sched.vehicles, out);
     var hw = originHeadways(sched.allRuns);
