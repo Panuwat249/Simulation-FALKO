@@ -67,7 +67,7 @@ FALKO.core.exportPack = (function () {
 
   /* ---------- .exp_fpl ---------- */
   function expFpl(c) {
-    var fpl = FALKO.core.fpl.exportFpl(c.m).split('\n'), out = ['V 2'], names = [];
+    var fpl = FALKO.core.fpl.exportFpl(c.m, { vehicles: c.R.sched.vehicles.length }).split('\n'), out = ['V 2'], names = [];
     c.m.trips.forEach(function (t, i) {
       if (t.active === false) return;
       ['EB', 'WB'].forEach(function (dir, k) {
@@ -387,7 +387,7 @@ FALKO.core.exportPack = (function () {
       files.push({ name: name, data: data, group: group, desc: desc });
     }
     var rows = vicosRows(c), auf = auftraege(c), h = hst(c), NET = FALKO.core.falkoNet, net = NET.build(c.m);
-    add(p + '.FPL', FALKO.core.fpl.exportFpl(c.m), 'FALKO', 'ตารางเชิงสัญลักษณ์ (Trips/Slots/Lines/Vehicles) รูปแบบ V 2');
+    add(p + '.FPL', FALKO.core.fpl.exportFpl(c.m, { vehicles: R.sched.vehicles.length }), 'FALKO', 'ตารางเชิงสัญลักษณ์ (Trips/Slots/Lines/Vehicles) รูปแบบ V 2');
     add(p + '.exp_fpl', expFpl(c), 'FALKO', 'ตารางหลัง Expand Timetable (แยกตาม Line, เวลาเป็นวินาที)');
     add(p + '.hst', h, 'FALKO', 'ตารางปฏิบัติการ (operative timetable) ทุกเที่ยว ทุกสถานี พร้อมชานชาลาและระยะทาง (V 11)');
     add(p + '.bup', h, 'FALKO', 'สำรองของ .hst');

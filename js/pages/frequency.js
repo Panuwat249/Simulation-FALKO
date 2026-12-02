@@ -246,7 +246,7 @@
       list,
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px' }, [
         h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { D.copy(allTxt.join('\n')); } }, [D.icon('copy'), 'คัดลอกทั้งหมด']),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { D.download(M.plan + '.FPL', FALKO.core.fpl.exportFpl(M)); } }, [D.icon('save'), 'ดาวน์โหลด .FPL']),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { D.download(M.plan + '.FPL', FALKO.core.fpl.exportFpl(M, { vehicles: R.sched ? R.sched.vehicles.length : 0 })); } }, [D.icon('save'), 'ดาวน์โหลด .FPL']),
         h('button', { class: 'btn btn-sm', type: 'button', onclick: function () { D.copy(S.code); } }, [D.icon('copy'), 'คัดลอกโค้ดแผน'])
       ]),
       h('details', { class: 'code' }, [h('summary', { text: 'ดูโค้ดแผนที่ได้' }), h('pre', { class: 'listing', text: S.code })])

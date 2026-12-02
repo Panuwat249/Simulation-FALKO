@@ -32,7 +32,9 @@ FALKO.core.fpl = (function () {
   function yPos(k, n) { return (1 - (k + 1) / (n + 1)).toFixed(6); }
 
   /* model -> ข้อความ .FPL */
-  function exportFpl(model) {
+  /* opts.vehicles = จำนวนรถที่แผนต้องใช้จริง (จาก Vehicle Scheduling) ; บรรทัด F ใช้ max(FLEET, ค่านี้)
+   * ถ้าน้อยกว่าที่ต้องใช้ FALKO จะขึ้น "Vehicle scheduler has not found a solution" */
+  function exportFpl(model, opts) {
     var out = ['V 2'], nT = model.trips.length;
     model.trips.forEach(function (t, i) {
       // ช่องที่ 6 = active (1) / ไม่ active (0) ; M<i> ต้องมีนิยามใน .PFD (falkoNet)
@@ -60,7 +62,7 @@ FALKO.core.fpl = (function () {
         out.push(['h', LN[i][dir], names.length].concat(names.map(function (n) { return n.name + ' ' + (n.pass ? '$' : dwellTuple(n.d, n.term)); })).join(' '));
       });
     });
-    var fleet = model.fleet || 9;
+    var fleet = Math.max(model.fleet || 0, (opts && opts.vehicles) || 0) || 9;
     out.push('F FZ1 ' + model.trainType + ' ' + fleet + ' 1 11-' + (10 + fleet) + ' 1 ' + model.depot.code + ' 1 ' + model.depot.code + ' 1 ' + model.depot.code + ' 0.500000');
     out.push('u U1 1 FZ1 ' + model.trips.length + ' ' + model.trips.map(function (t) { return t.name; }).join(' ') + ' 0.500000');
     out.push('c SARL 1 0.500000');

@@ -317,6 +317,10 @@
   check('zip: เวลาไฟล์ FPL < exp_pfd < hst < oper_intervalle < par', tF < tE && tE < tH && tH < tO && tO < tP, [tF, tE, tH, tO, tP].join(' < '));
   check('.par: หน้าต่าง Time Distance = ชั่วโมงที่มีเที่ยว (ไม่ใช่ 24:00-25:00 ของแผนต้นแบบ)', /Weg-Zeit-Parameter[\s\S]*?\nstartzeit \{ 21600 \} [\s\S]*?\nendzeit \{ 32400 \} /.test(parS),
     (parS.match(/Weg-Zeit-Parameter[\s\S]*?endzeit[^\r]*/) || [''])[0].replace(/\r\n/g, ' ').slice(-120));
+  // FLEET น้อยกว่ารถที่ต้องใช้: บรรทัด F ใน .FPL ต้องใส่จำนวนที่ต้องใช้จริง (FALKO: "Vehicle scheduler has not found a solution")
+  var RFl = FALKO.core.pipeline.generate('PLAN F\nFLEET 2\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 06:00 09:00 EVERY 9:00\nEND\n');
+  var fplFl = FALKO.core.exportPack.build(RFl, {}).files.find(function (f) { return /\.FPL$/.test(f.name); }).data, nFl = RFl.sched.vehicles.length;
+  check('.FPL: F ใช้จำนวนรถที่ต้องใช้จริงเมื่อ FLEET ไม่พอ', nFl > 2 && new RegExp('\\nF FZ1 city_line_130 ' + nFl + ' 1 11-' + (10 + nFl) + ' ').test(fplFl), (fplFl.match(/\nF [^\r\n]*/) || [''])[0] + ' (ต้องใช้ ' + nFl + ')');
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

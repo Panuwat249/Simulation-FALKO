@@ -115,7 +115,12 @@ FALKO.ui.dialogs.files = (function () {
       else D.downloadBytes(leaf, f.data, /\.xlsx$/.test(leaf) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream');
     }
     function setAll(v) { pack.files.forEach(function (f) { checks[f.name] = v; }); rebuild(); }
+    // FLEET น้อยกว่ารถที่แผนต้องใช้ -> FALKO: "Vehicle scheduler has not found a solution" ; ไฟล์ .FPL ใช้จำนวนที่ต้องใช้จริงแทน
+    var needV = R.sched.vehicles.length, fleetV = R.model.fleet;
+    var fleetWarn = fleetV != null && needV > fleetV ? D.msgItem('warning', 'แผนนี้ต้องใช้รถ ' + needV + ' ขบวน แต่ FLEET = ' + fleetV +
+      ' : ไฟล์ .FPL จะใส่รถ ' + needV + ' ขบวน (11-' + (10 + needV) + ') ให้ FALKO จัดรถได้ ถ้ามีรถจริงแค่ ' + fleetV + ' ขบวน ให้ลดความถี่หรือเวลาจอดก่อน Export') : null;
     var head = h('div', { style: 'display:grid;gap:8px' }, [
+      fleetWarn,
       D.msgItem('ok', 'ชุดไฟล์ของแผน ' + R.model.plan + ' : ' + R.ops.stats.services + ' เที่ยว, รถ ' + R.ops.stats.vehicles + ' ขบวน  |  ใน .zip: ' + R.model.plan + '/ = ไฟล์ scenario ของ FALKO (คัดลอกทั้งโฟลเดอร์ไปเปิดใน FALKO ได้ เหมือน แผนปัจจุบัน/CHW12_120), ' +
         R.model.plan + '_Excel/ = Excel, ' + R.model.plan + '_Extra/ = README และไฟล์ของเว็ป'),
       h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [
