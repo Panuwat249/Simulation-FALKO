@@ -179,8 +179,13 @@ FALKO.core.exportPack = (function () {
    */
   function par(c, net) {
     var m = c.m, txt = FALKO.data.parTemplate;
+    // หัว section ต้องอยู่ต้นบรรทัด (แม่แบบมี "Topologie+Fahrplan-Parameter {" ก่อน "Fahrplan-Parameter {")
+    function secStart(section) {
+      if (txt.indexOf(section + ' {') === 0) return 0;
+      var s = txt.indexOf('\n' + section + ' {'); return s < 0 ? -1 : s + 1;
+    }
     function setKV(section, key, val) {
-      var s = txt.indexOf(section + ' {'); if (s < 0) return;
+      var s = secStart(section); if (s < 0) return;
       var e = txt.indexOf('\n} ', s); if (e < 0) e = txt.length;
       var seg = txt.slice(s, e), k = seg.indexOf('\n' + key + ' { '); if (k < 0) return;
       var lineEnd = seg.indexOf('\n', k + 1);
@@ -189,7 +194,7 @@ FALKO.core.exportPack = (function () {
       txt = txt.slice(0, s) + seg + txt.slice(e);
     }
     function getKV(section, key) {
-      var s = txt.indexOf(section + ' {'); if (s < 0) return null;
+      var s = secStart(section); if (s < 0) return null;
       var e = txt.indexOf('\n} ', s), seg = txt.slice(s, e < 0 ? txt.length : e), k = seg.indexOf('\n' + key + ' { ');
       if (k < 0) return null;
       var line = seg.slice(k + 1, seg.indexOf('\n', k + 1)).replace(/\r$/, '');

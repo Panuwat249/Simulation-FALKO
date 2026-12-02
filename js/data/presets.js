@@ -107,7 +107,7 @@ FALKO.data.presets = [
       '  SLOT 05:00 06:59 EVERY 12:00',
       '  SLOT 07:00 09:00 EVERY 7:00     # <- peak เช้า',
       '  SLOT 09:10 16:57 EVERY 12:00',
-      '  SLOT 16:58 20:00 EVERY 7:00     # <- peak เย็น (เริ่ม 16:58 ไม่ใช่ 17:00: ตัวช่วยหาเวลาเริ่มที่ไม่ conflict)',
+      '  SLOT 16:58 20:00 EVERY 7:00     # <- peak เย็น (PTH มีชานชาลากลับหัวเดียว: ช่วงเปลี่ยนความถี่จะขึ้น conflict แบบ FALKO ลองใช้ตัวช่วยปรับความถี่)',
       '  SLOT 20:12 24:00 EVERY 15:00',
       '  DWELL ALL 30',
       '  DWELL PTH 180',

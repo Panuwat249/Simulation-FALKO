@@ -80,9 +80,12 @@ frequency.html : js/pages/frequency.js
   65 วิขึ้นไปแผนจริงติด) ต้องโหลด data/topology.js + data/intervalleRef.js + core/intervalle.js (frequency.html โหลดแล้ว)
 - `core/advisor.js suggestStart(code, trip, from, to, headway)`: หาเวลาเริ่ม (เลื่อนทีละ 30 วิ ครบหนึ่ง headway) และ OFFSET (+-10 นาที)
   ที่ conflict น้อยสุด ; ใช้ในหน้า frequency.html ปุ่ม "หาเวลาเริ่มที่ไม่ conflict"
-- `operational.turnarounds` (แทน terminalOccupancy): การกลับหัว/รอที่ปลายทางของรถแต่ละคัน + ชานชาลา (หลัก SVB_CITY_WB / PTH_EB,
-  สำรอง SVB_CITY_EB / PTH_WB เมื่อมีรถจอด ; เต็ม = conflict PLATFORM) -> `R.ops.turnarounds` ; Time Distance Diagram วาดเส้นต่อ
-  ขาไป-ขากลับ (เส้นหนา) ชี้ดูชานชาลา ; หัวสถานีแสดงชานชาลาหลัก ; ป้ายสีส้ม = ชานชาลาสำรอง
+- `operational.turnarounds` (แทน terminalOccupancy): การกลับหัว/รอที่ปลายทางของรถแต่ละคัน + ชานชาลา -> `R.ops.turnarounds`
+  ปลายทางมีชานชาลากลับหัวเดียวแบบแผนจริง (`TURN_PLATS`: PTH_EB, SVB_CITY_WB) และรถคันก่อนต้องออก `TURN_CLEAR` = 60 วินาที
+  ก่อนคันถัดไปเข้า ไม่งั้น conflict PLATFORM ; calibrate กับแผน 3_CHW1510851215_130 (conflict ดิบตรงเที่ยวที่แผนจริงใช้กลยุทธ์ M เลื่อน)
+  ช่วงเปลี่ยนความถี่มักชนกัน (รถกลับจากช่วงเดิม vs รถออก depot มารอ) -> ใช้ `advisor.suggestStart` ; Time Distance Diagram วาดเส้นต่อ
+  ขาไป-ขากลับ (เส้นหนา) ชี้ดูชานชาลา ; หัวสถานีแสดงชานชาลาหลัก
+- OFFSET อัตโนมัติ (`expand.run`) = เวลาวิ่ง EB + จอดปลายทาง + MINTURN (แผนจริง 1512 + 180 + 60 = 1752)
 - แผนว่าง (ไม่มี TRIP) ไม่ใช่ error: `pipeline` คืน `R.empty = true` (File > New Scenario เริ่มแบบนี้)
 - parser: `#` = คอมเมนต์ ยกเว้น `COLOR #hex`
 - `views/animation.js` วางรถตามเส้นทางจริงระหว่างชานชาลา (`routeThrough` + `pointAlong`)

@@ -62,7 +62,12 @@ M M0 L0+L1 1 0 1 296 2 L0 L1 0.775589                      หรือ "La;Lb" 
 - .par `Weg-Zeit-Parameter startzeit/endzeit` = หน้าต่าง Time Distance Diagram (แม่แบบเป็น 24:00-25:00 -> จอว่าง) เว็ปตั้งเป็น 3 ชม.แรกที่มีเที่ยว
 - ไฟล์ FALKO ทุกไฟล์ขึ้นบรรทัดแบบ CRLF
 
-## .par ที่ Export (แม่แบบ `js/data/parTemplate.js` = CHW12_120.par จริง)
+## .par ที่ Export (แม่แบบ `js/data/parTemplate.js` = `แผนปัจจุบัน/3_CHW1510851215_130/3_CHW1510851215_130.par` แผนที่ใช้งานจริง)
+
+- หาส่วนด้วยหัวที่ต้นบรรทัด: แม่แบบมี `Topologie+Fahrplan-Parameter {` อยู่ก่อน `Fahrplan-Parameter {` (`exportPack.secStart`)
+- แผนจริงมีกลยุทธ์ `M` 139 ข้อ (= ผู้วางแผนเลื่อนเที่ยวเองทีละเที่ยวเพื่อแก้ conflict) ; ตารางดิบของแผนนี้ใน FALKO จึงชนที่ PTH
+  เว็ปจำลองกติกาเดียวกัน (ปลายทางมีชานชาลากลับหัวเดียว PTH_EB / SVB_CITY_WB, รถต้องออกก่อนคันถัดไปเข้า 60 วินาที)
+  แล้วได้ conflict ดิบที่ 06:09 06:24 13:29 13:39 15:23 15:35 23:38 23:50 ตรงกับเที่ยวที่แผนจริงเลื่อน (ล็อกไว้ใน tests/core-test.html)
 
 - `Fahrplan-Parameter / default_slot_anzahl` = จำนวนช่อง Slot ที่หน้าต่าง Input: Trip ของ FALKO แสดง
   ไม่มีค่านี้ FALKO ใช้ค่าเริ่มต้น 3 ช่อง (คู่มือ Operating Handbook 6.4) ; เว็ปตั้ง = จำนวน Slot มากสุดของแผน และหน้า Input: Trip ของเว็ปแสดงเท่ากัน

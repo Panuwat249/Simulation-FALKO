@@ -135,8 +135,12 @@ FALKO.core.operational = (function () {
    *   (SVB_CITY_EB ลูปนอก = กลยุทธ์ "st SVB_CITY SVB_CITY_EB" ใน .par, PTH_WB) ; เต็มทั้งหมด = conflict PLATFORM
    * ผล: out.turnarounds = [{ veh, code, from, to, plat, alt, prev, next }]
    */
-  var TURN_PLATS = { 'PTH|city': ['PTH_EB', 'PTH_WB'], 'SVB|city': ['SVB_CITY_WB', 'SVB_CITY_EB'],
-                     'SVB|express': ['SVB_EXPRESS_EB', 'SVB_EXPRESS_WB'], 'MAS|express': ['MAS_EXPRESS_EB', 'MAS_EXPRESS_WB'] };
+  /* ชานชาลากลับหัวที่ FALKO ใช้ได้ (แผนจริงที่ใช้งานได้ 3_CHW1510851215_130: .hst ใช้แค่ PTH_EB / SVB_CITY_WB และ .par ไม่มีกลยุทธ์
+   * "st" ให้ใช้ชานชาลาอื่น) -> ปลายทางละ 1 ชานชาลา ; รถคันถัดไปเข้าได้หลังคันก่อนออกไปแล้วอย่างน้อย TURN_CLEAR วินาที
+   * คาลิเบรต: แผนดิบ (ก่อนนักวางแผนใส่กลยุทธ์ M เลื่อนเวลา 139 รายการ) ติด conflict ที่ PTH 06:09, 06:24, 13:29, 13:39,
+   * 15:23, 15:35, 23:38, 23:50 = ตรงกับเที่ยวที่นักวางแผนต้องเลื่อนในไฟล์จริงทุกจุด */
+  var TURN_PLATS = { 'PTH|city': ['PTH_EB'], 'SVB|city': ['SVB_CITY_WB'], 'SVB|express': ['SVB_EXPRESS_EB'], 'MAS|express': ['MAS_EXPRESS_EB'] };
+  var TURN_CLEAR = 60;
   function platsFor(model, code, run) {
     var nt = run && run.type === 'SERVICE' ? FALKO.core.expand.lineDef(run.line, model).nodeType : 'city';
     var key = code + '|' + (nt === 'express' ? 'express' : 'city');
@@ -158,14 +162,15 @@ FALKO.core.operational = (function () {
     list.sort(function (x, y) { return x.from - y.from; });
     var busy = {};   // ชานชาลา -> เวลาที่ว่าง
     list.forEach(function (x) {
-      var free = x.choices.filter(function (p) { return !(busy[p] > x.from); });
+      var free = x.choices.filter(function (p) { return !(busy[p] && busy[p].to + TURN_CLEAR > x.from); });
       x.plat = free[0] || x.choices[0]; x.alt = x.plat !== x.choices[0];
       if (!free.length) {
+        var b = busy[x.plat];
         out.conflicts.push({ severity: 'error', kind: 'PLATFORM', time: x.from, station: x.code, runs: [x.prev.trainId, x.next.trainId],
-          msg: x.code + ' ' + T.fmt(x.from) + ': Train ' + x.veh + ' กลับหัว/รอ ' + T.fmt(x.from) + '-' + T.fmt(x.to) + ' แต่ชานชาลา ' + x.choices.join(', ') +
-               ' มีรถจอดอยู่ครบแล้ว (ลด OFFSET/เวลาจอด หรือส่งรถเข้า depot)' });
+          msg: x.code + ' ' + T.fmt(x.from) + ': Train ' + x.veh + ' เข้าชานชาลา ' + x.plat + ' แต่ Train ' + b.veh + ' ยังจอดอยู่ถึง ' + T.fmt(b.to) +
+               ' (ต้องออกก่อนอย่างน้อย ' + TURN_CLEAR + ' วินาที ; ปลายทางมีชานชาลากลับหัว 1 ชานชาลา) -> ลดเวลารอที่ ' + x.code + ' ให้น้อยกว่าความถี่: ปรับ OFFSET หรือเวลาเริ่ม (ตัวช่วยปรับความถี่)' });
       }
-      busy[x.plat] = Math.max(busy[x.plat] || 0, x.to);
+      if (!busy[x.plat] || x.to > busy[x.plat].to) busy[x.plat] = { to: x.to, veh: x.veh };
     });
     out.turnarounds = list.map(function (x) { return { veh: x.veh, code: x.code, from: x.from, to: x.to, plat: x.plat, alt: x.alt, prevId: x.prev.trainId, nextId: x.next.trainId }; });
   }

@@ -70,10 +70,15 @@
   check('WB แรกออก SVB 04:44:12 (ตรง .exp_fpl L10 = 17052)', !!wb, wb && T.fmt(wb.dep));
   check('WB ถึง PTH ภายใน 25:30-25:35', wb && (wb.arr - wb.dep) >= 1530 && (wb.arr - wb.dep) <= 1535, wb && (wb.arr - wb.dep));
   check('weekday: ใช้รถ 6 ขบวนเท่าแผนจริง (F FZ1 city_line_130 6)', R.sched.vehicles.length === 6, R.sched.vehicles.length);
-  check('weekday: ไม่มี conflict', R.ops.conflicts.length === 0, R.ops.conflicts.map(function (c) { return c.msg; }).join(' / '));
+  // calibration กับแผนจริง 3_CHW1510851215_130: ตารางดิบ (ก่อนกลยุทธ์ M ที่ผู้วางแผนเลื่อนเที่ยวเอง 139 ข้อ)
+  // ชนกันที่ชานชาลากลับหัว PTH_EB ตรงจุดที่แผนจริงต้องเลื่อนเที่ยว: 06:09 06:24 13:29 13:39 15:23 15:35 23:38 23:50
+  var calib = R.ops.conflicts.map(function (c) { return c.kind + ' ' + c.station + ' ' + T.fmt(c.time, false); }).join(', ');
+  check('weekday (calibration): conflict ดิบ = PLATFORM ที่ PTH ตรงจุดที่แผนจริงใช้กลยุทธ์ M',
+    calib === ['06:09', '06:24', '13:29', '13:39', '15:23', '15:35', '23:38', '23:50'].map(function (t) { return 'PLATFORM PTH ' + t; }).join(', '), calib);
   FALKO.data.presets.forEach(function (p) {
-    var Rp = FALKO.core.pipeline.generate(p.code);
-    check('preset ' + p.id + ': ไม่มี error/conflict', Rp.errorCount === 0, Rp.errors.concat(Rp.ops ? Rp.ops.conflicts : []).map(function (e) { return e.msg; }).join(' / '));
+    var Rp = FALKO.core.pipeline.generate(p.code), errs = Rp.errors.filter(function (e) { return !e.kind; });
+    var bad = (Rp.ops ? Rp.ops.conflicts : []).filter(function (c) { return !/^(PLATFORM|ROUTE)$/.test(c.kind); });
+    check('preset ' + p.id + ': ไม่มี error, conflict มีแค่ชานชาลา/เส้นทาง (' + (Rp.ops ? Rp.ops.conflicts.length : 0) + ')', errs.length === 0 && bad.length === 0, errs.concat(bad).map(function (e) { return e.msg; }).join(' / '));
   });
 
   // ตัวช่วยปรับความถี่: แก้ SLOT อัตโนมัติ
@@ -309,7 +314,7 @@
     ini ? ini[0] + ' | ' + ini.filter(function (l) { return /^N /.test(l); }).slice(0, 2).join(' / ') : 'ไม่มีไฟล์');
   // .par ไม่มีกลยุทธ์ที่อ้างเลขขบวนของแผนต้นแบบ (FALKO: "Buffer reducing modification Strategy ... Train '22' does not exist")
   check('.par: ไม่มีกลยุทธ์ M/m/c/d ที่อ้างเลขขบวน, zugnummern เป็นรถของแผนนี้',
-    !/M\\s22/.test(parS) && /strategien \{ st\\sSVB_CITY\\sSVB_CITY_EB /.test(parS) && /\nzugnummern \{ 11 \} /.test(parS) && !/zugnummern \{ 11 12 13 21 22/.test(parS),
+    !/(\{| )[MmcdC]\\s/.test((parS.match(/strategien \{[^\r\n]*/) || [''])[0]) && /strategien \{ o\\sDP1\\sDP1_WB /.test(parS) && /\nzugnummern \{ 11 \} /.test(parS) && !/zugnummern \{ 11 12 13 21 22/.test(parS),
     (parS.match(/strategien \{[^\r]{0,120}/) || [''])[0]);
   // zip: เวลาไฟล์เรียงตามลำดับที่ FALKO สร้าง (ไฟล์ผลลัพธ์ใหม่กว่าต้นทาง) ไม่งั้นขึ้น "Expanded Timetable ... is not up-to-date"
   var zl = FALKO.core.zip.list(FALKO.core.exportPack.zip(FALKO.core.exportPack.build(Rs, {})));
@@ -326,21 +331,23 @@
   var conflictCode = FALKO.data.presets[2].code.replace('SLOT 09:10 16:57 EVERY 12:00', 'SLOT 09:10 16:59 EVERY 12:00').replace(/SLOT 16:58 20:00 EVERY 7:00[^\n]*/, 'SLOT 17:00 20:00 EVERY 7:00');
   var RCf = FALKO.core.pipeline.generate(conflictCode), routeC = RCf.ops.conflicts.filter(function (c) { return c.kind === 'ROUTE'; });
   check('ROUTE: จับการจองเส้นทางชนกัน (16:58 กับ 17:00 ห่างแค่ 2 นาที)', routeC.length > 0, routeC.slice(0, 1).map(function (c) { return c.msg; }).join(''));
-  var adv = FALKO.core.advisor.suggestStart(conflictCode, 'DAY', 17 * 3600, 20 * 3600, 420, { step: 30 });
+  // เปลี่ยนความถี่ 10 -> 15 นาทีตอน 09:00: รถที่กลับจากช่วงเดิมชนรถที่ออก depot มารอที่ PTH_EB -> ตัวช่วยหาเวลาเริ่มใหม่
+  var advCode = 'PLAN A\nTRAINTYPE city_line_130\nFLEET 12\nMINHEADWAY 2:00\nMINTURN 1:00\nTRIP DAY LINE CITY\n  SLOT 06:00 08:59 EVERY 10:00\n  SLOT 09:00 12:00 EVERY 15:00\n  DWELL ALL 30\n  DWELL PTH 180\n  DWELL SVB 180\nEND\n';
+  var adv = FALKO.core.advisor.suggestStart(advCode, 'DAY', 9 * 3600, 12 * 3600, 900, { step: 30 });
   check('ตัวช่วยหาเวลาเริ่ม: เจอแบบไม่ conflict (เดิมมี ' + adv.base.conflicts.length + ')', adv.base.conflicts.length > 0 && adv.best.n === 0,
     'เริ่ม ' + FALKO.core.time.fmt(adv.best.from) + ' OFFSET ' + adv.best.offset + ' เหลือ ' + adv.best.n + ' (ลอง ' + adv.tried + ' แบบ)');
   var expT = FALKO.core.exportPack.build(R, {}).files.find(function (f) { return /\.exp_fpl$/.test(f.name); }).data;
   check('.exp_fpl: เวลาเป็นวินาทีเต็ม', !/\d\.\d{3,}/.test(expT.replace(/-1\.000000|0\.\d{6}/g, '')));
   // กลับหัวที่ปลายทาง: ต่อเที่ยวขาไป-ขากลับของรถคันเดียวกัน + ชานชาลา (หลักก่อน สำรองเมื่อมีรถจอด)
   var tuW = R.ops.turnarounds, tuE = FALKO.core.pipeline.generate(FALKO.data.presets[1].code).ops.turnarounds;
-  check('กลับหัวที่ปลายทาง: มีทุกคู่เที่ยวต่อกัน, ชานชาลาหลัก SVB_CITY_WB/PTH_EB, สำรองเมื่อมีรถจอด', tuW.length > 100 &&
-    tuW.every(function (x) { return x.to >= x.from && /^(PTH_EB|PTH_WB|SVB_CITY_WB|SVB_CITY_EB)$/.test(x.plat); }) &&
-    tuW.some(function (x) { return x.code === 'SVB' && x.plat === 'SVB_CITY_WB'; }) && tuE.some(function (x) { return x.alt; }),
+  check('กลับหัวที่ปลายทาง: มีทุกคู่เที่ยวต่อกัน, ชานชาลากลับหัวเดียว SVB_CITY_WB/PTH_EB แบบแผนจริง (ไม่มีสำรอง)', tuW.length > 100 &&
+    tuW.every(function (x) { return x.to >= x.from && /^(PTH_EB|SVB_CITY_WB)$/.test(x.plat); }) &&
+    tuW.some(function (x) { return x.code === 'SVB' && x.plat === 'SVB_CITY_WB'; }) && !tuW.concat(tuE).some(function (x) { return x.alt; }),
     'weekday ' + tuW.length + ' (สำรอง ' + tuW.filter(function (x) { return x.alt; }).length + ') / weekend สำรอง ' + tuE.filter(function (x) { return x.alt; }).length);
   // OFFSET อัตโนมัติ = เวลาวิ่ง + จอดพอดีเป๊ะ (เศษทศนิยม): รถที่พร้อมพอดีต้องได้เที่ยวกลับ ไม่ใช่เบิกรถใหม่แล้วรอที่ปลายทาง 18 นาที
   var RTight = FALKO.core.pipeline.generate('PLAN TT\nTRAINTYPE city_line_120\nFLEET 9\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 04:00 06:00 EVERY 15:00\n DWELL ALL 30\n DWELL PTH 180\n DWELL SVB 180\nEND\n');
   var svbTight = RTight.ops.turnarounds.filter(function (x) { return x.code === 'SVB'; }), maxW = Math.max.apply(null, svbTight.map(function (x) { return x.to - x.from; }));
-  check('กลับหัวพอดีเป๊ะ (OFFSET อัตโนมัติ): รอที่ SVB 3 นาที ไม่ใช้ชานชาลาสำรอง', maxW <= 181 && !svbTight.some(function (x) { return x.alt; }), 'รอสูงสุด ' + FALKO.core.time.fmtDur(maxW) + ', รถ ' + RTight.sched.vehicles.length);
+  check('กลับหัวพอดีเป๊ะ (OFFSET อัตโนมัติ = วิ่ง + จอด 3 นาที + MINTURN 1 นาที): รอที่ SVB 4 นาที', maxW <= 241 && !svbTight.some(function (x) { return x.alt; }), 'รอสูงสุด ' + FALKO.core.time.fmtDur(maxW) + ', รถ ' + RTight.sched.vehicles.length);
   // Set ไป-กลับต้องเขียนแบบ "La;Lb <offset>" ให้ FALKO ใช้เวลาเที่ยวกลับเดียวกับเว็ป (ไม่ใช่ "+" ที่ FALKO คำนวณเอง)
   var Mset = NETt.pfdText(NETt.build(RTight.model), RTight.model).split('\n').filter(function (l) { return /^M /.test(l); })[0];
   var expTt = FALKO.core.exportPack.build(RTight, {}).files.find(function (f) { return /\.exp_fpl$/.test(f.name); }).data.split(/\r?\n/).filter(function (l) { return /^f /.test(l); });
