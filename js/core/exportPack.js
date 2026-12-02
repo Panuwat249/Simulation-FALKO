@@ -203,7 +203,9 @@ FALKO.core.exportPack = (function () {
     // กลยุทธ์ที่อ้าง "เลขขบวน" ของแผนต้นแบบ (เช่น M 22,4[ +00:00:30 = Buffer reducing modification ของขบวน 22)
     // ใช้กับแผนอื่นไม่ได้ (FALKO: "Train '22' does not exist") -> เอาออก เหลือเฉพาะกลยุทธ์ของสถานี/depot (st, o, i, #)
     var strat = getKV('Betriebs-Parameter', 'strategien');
-    if (strat != null) setKV('Betriebs-Parameter', 'strategien', strat.split(' ').filter(function (x) { return !/^[MmcdC]\\s/.test(x) && !/^cr\\s/.test(x); }).join(' '));
+    // แล้วเขียนกลยุทธ์ของแผนนี้เอง (STRATEGY ในโค้ดแผน เช่นที่นำเข้าจาก .par จริง) กลับลงไป ช่องว่าง = \s แบบ FALKO
+    var own = (m.strategies || []).map(function (s) { return s.text.replace(/\s+/g, '\\s'); });
+    if (strat != null) setKV('Betriebs-Parameter', 'strategien', strat.split(' ').filter(function (x) { return x && !/^[MmcdC]\\s/.test(x) && !/^cr\\s/.test(x); }).concat(own).join(' '));
     // การแสดงผลที่อ้างเลขขบวน -> ใช้เลขรถของแผนนี้
     var vehNos = c.R.sched.vehicles.map(function (v) { return 10 + v.idx; });
     setKV('Standzeiten/Verspaetung-Parameter', 'zugnummern', vehNos[0] || 11);

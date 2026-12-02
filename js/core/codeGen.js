@@ -33,6 +33,7 @@ FALKO.core.codeGen = (function () {
     Object.keys(d.ANY).forEach(function (st) { if (st !== 'ALL') out.push('  DWELL ' + st + ' ' + d.ANY[st]); });
     ['EB', 'WB'].forEach(function (dir) { Object.keys(d[dir]).forEach(function (st) { if (st !== 'ALL') out.push('  DWELL ' + st + ' ' + d[dir][st] + ' ' + dir); }); });
     if (trip.offset != null) out.push('  OFFSET ' + dur(trip.offset));
+    if (trip.turn != null) out.push('  TURN ' + dur(trip.turn));
     if (trip.gap) out.push('  GAP ' + dur(trip.gap));
     out.push('END');
     return out.join('\n');

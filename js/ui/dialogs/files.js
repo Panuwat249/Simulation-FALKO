@@ -13,20 +13,31 @@ FALKO.ui.dialogs.files = (function () {
   var app, fileInput;
   function init(a) {
     app = a;
-    fileInput = h('input', { type: 'file', accept: '.txt,.falko,.fpl,.FPL,text/plain', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+    // เลือกได้หลายไฟล์: .FPL + .PFD + .par ของแผนเดียวกัน (Ctrl+A ในโฟลเดอร์แผน) -> ได้ Line/TURN จาก Set และกลยุทธ์ M ตรงแผนจริง
+    fileInput = h('input', { type: 'file', multiple: 'multiple', accept: '.txt,.falko,.fpl,.FPL,.pfd,.PFD,.par,text/plain', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
     document.body.appendChild(fileInput);
     fileInput.addEventListener('change', function () {
-      var f = fileInput.files[0]; if (!f) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var text = String(reader.result);
-        var isFpl = /\.fpl$/i.test(f.name) || /^V 2\s*$/.test(text.split(/\r?\n/)[0]);
-        if (isFpl) text = FALKO.core.fpl.importFpl(text, f.name.replace(/\.[^.]+$/, ''));
-        app.applyCode(text, isFpl ? 'Import FALKO ' + f.name : 'เปิด ' + f.name);
-        app.status(isFpl ? 'Read timetable from file \'' + f.name + '\' (แปลงเป็นโค้ดแล้ว กรุณาตรวจ DWELL / OFFSET)' : 'เปิดไฟล์ ' + f.name);
+      var files = Array.prototype.slice.call(fileInput.files || []);
+      if (!files.length) return;
+      function pick(re) { return files.filter(function (f) { return re.test(f.name); })[0]; }
+      var fpl = pick(/\.fpl$/i), pfd = pick(/\.pfd$/i), par = pick(/\.par$/i), main = fpl || pick(/\.(txt|falko)$/i) || files[0];
+      var want = [main].concat(fpl ? [pfd, par] : []).filter(Boolean), got = {}, left = want.length;
+      want.forEach(function (f) {
+        var reader = new FileReader();
+        reader.onload = function () { got[f.name] = String(reader.result); if (--left === 0) done(); };
+        reader.readAsText(f, /\.par$/i.test(f.name) ? 'windows-1252' : 'utf-8');
+      });
+      function done() {
+        var text = got[main.name];
+        var isFpl = /\.fpl$/i.test(main.name) || /^V 2\s*$/.test(text.split(/\r?\n/)[0]);
+        if (isFpl) text = FALKO.core.fpl.importFpl(text, main.name.replace(/\.[^.]+$/, ''), { pfd: pfd && got[pfd.name], par: par && got[par.name] });
+        app.applyCode(text, isFpl ? 'Import FALKO ' + main.name : 'เปิด ' + main.name);
+        var miss = isFpl ? [pfd ? null : '.PFD (Line/เวลากลับหัวของ Set)', par ? null : '.par (กลยุทธ์ M ที่เลื่อนเที่ยวแก้ conflict)'].filter(Boolean) : [];
+        app.status(isFpl ? 'Read timetable from file \'' + want.map(function (f) { return f.name; }).join(', ') + '\'' +
+          (miss.length ? ' ; ไม่ได้เลือก ' + miss.join(' และ ') + ' มาด้วย ผลอาจต่างจาก FALKO: เปิดใหม่แล้วเลือกไฟล์ .FPL .PFD .par พร้อมกัน' : ' (ครบ: Line, TURN, กลยุทธ์)') : 'เปิดไฟล์ ' + main.name);
+        if (miss.length && D.toast) D.toast('เลือก .FPL + .PFD + .par พร้อมกัน (Ctrl+คลิก) เพื่อให้ได้รถและ conflict ตรง FALKO');
         fileInput.value = '';
-      };
-      reader.readAsText(f, 'utf-8');
+      }
     });
   }
 

@@ -4,9 +4,9 @@
  * จัดขบวนรถ (vehicle) ให้กับเที่ยวรถทุกเที่ยว โดยพยายามใช้รถน้อยที่สุด
  * และเติมเที่ยวเข้า/ออก depot ให้อัตโนมัติ (เหมือน FALKO)
  *
- * อัลกอริทึม (greedy, LIFO):
+ * อัลกอริทึม (greedy แบบ FALKO):
  *   เรียงเที่ยวตามเวลาออก -> สำหรับแต่ละเที่ยว หา "รถที่จอดอยู่ที่ต้นทาง
- *   และพร้อมแล้ว" (ถึงแล้ว + เวลากลับหัวรถ) ถ้ามีหลายคันเอาคันที่เพิ่งพร้อมล่าสุด
+ *   และพร้อมแล้ว" (ถึงแล้ว + เวลากลับหัวรถ) ถ้ามีหลายคันเอาคันที่เพิ่งพร้อมล่าสุด (LIFO)
  *   ถ้าไม่มี -> เบิกรถใหม่จาก depot
  *
  *   เวลากลับหัวรถ = max(MINTURN, turnSec ของชนิดรถ, DWELL ที่สถานีปลายทางของเที่ยวนั้น)
@@ -21,6 +21,8 @@ FALKO.core.scheduling = (function () {
   var PREP_BEFORE_SERVICE = 120;  // รถออกจาก depot มาถึงต้นทางก่อนเวลาออก 2 นาที
   var AFTER_SERVICE = 60;         // รถเริ่มวิ่งเข้า depot หลังถึงปลายทาง 1 นาที
 
+  // ปลายทางที่ต่อกับ depot ตรง (เข้า depot ได้ทันทีหลังถึง) = ที่ FALKO ปลดรถส่วนเกินเข้า depot
+  var DEPOT_SIDE = { PTH: true, MAS: true };
   function turnTime(model, run) {
     var tt = FALKO.core.expand.trainType(model);
     return Math.max(model.minTurn, tt.turnSec, run.termDwell || 0);
@@ -220,23 +222,39 @@ FALKO.core.scheduling = (function () {
     var errors = [], warnings = [];
     var vehicles = [];
 
-    runs.forEach(function (r) {
-      var best = null;
-      vehicles.forEach(function (v) {
-        // LIFO: ใช้คันที่เพิ่งพร้อมล่าสุด คันที่รอนานจะได้ว่างยาวและถูกส่งเข้า depot (ไม่กินรางจอดปลายทาง)
-        // +1 วินาที: OFFSET อัตโนมัติ = เวลาวิ่ง + เวลาจอดพอดีเป๊ะ (มีเศษทศนิยม) ไม่งั้นรถที่พร้อม "พอดี" ถูกมองว่าไม่ทัน
-        // -> เบิกรถคันใหม่ แล้วรถทุกคันรอที่ปลายทางนานผิดปกติทั้งช่วง (เคยเกิดกับแผน Mawin_Test_1 ช่วงเช้า)
-        if (v.at === r.origin && v.readyAt <= r.dep + 1 && (!best || v.readyAt > best.readyAt)) best = v;
+    /* จัดรถแบบ FALKO (ตรวจกับ .hst ของแผนจริง 3_CHW1510851215_130 ตรงทุกเที่ยวของรถทั้ง 6 คัน):
+     *   FIFO = คันที่พร้อมก่อนออกก่อน (ชานชาลากลับหัวมีรางเดียว แซงกันไม่ได้)
+     *   ปลด (retire) รถเข้า depot: ณ เที่ยวที่ออกจากปลายทางฝั่ง depot ถ้ามีรถพร้อม >= 2 คัน และให้คันที่พร้อมทีหลังวิ่งแทน
+     *   โดยไม่ต้องเบิกรถจาก depot เพิ่มเลยทั้งวัน -> คันแรกเข้า depot ทันที (เช่น Train 13 ถึง PTH 20:33 หลังหมด peak เย็น)
+     * +1 วินาที: OFFSET อัตโนมัติ = เวลาวิ่ง + เวลาจอดพอดีเป๊ะ (มีเศษทศนิยม) ไม่งั้นรถที่พร้อม "พอดี" ถูกมองว่าไม่ทัน */
+    var turnOf = runs.map(function (r) { return turnTime(model, r); });
+    function assign(retire, probe) {
+      var vs = [], points = [];
+      runs.forEach(function (r, i) {
+        var ready = vs.filter(function (v) { return !v.retired && v.at === r.origin && v.readyAt <= r.dep + 1; })
+          .sort(function (a, b) { return a.readyAt - b.readyAt; });
+        var best = ready[0];
+        if (ready.length >= 2 && DEPOT_SIDE[r.origin]) {
+          if (retire[i]) { best.retired = true; best = ready[1]; }
+          else if (probe && i > probe.after && !points.length) points.push(i);
+        }
+        if (!best) { best = { idx: vs.length + 1, at: r.origin, readyAt: -Infinity, runs: [] }; vs.push(best); }
+        best.runs.push(r);
+        best.at = r.dest;
+        best.readyAt = r.arr + turnOf[i];
       });
-      if (!best) {
-        best = { idx: vehicles.length + 1, at: r.origin, readyAt: -Infinity, runs: [] };
-        vehicles.push(best);
-      }
-      best.runs.push(r);
-      r.vehicle = best.idx;
-      best.at = r.dest;
-      best.readyAt = r.arr + turnTime(model, r);
-    });
+      return { vehicles: vs, next: points[0] };
+    }
+    var retire = {}, cur = assign(retire, { after: -1 });
+    for (var guard = 0; cur.next != null && guard < 500; guard++) {
+      var at = cur.next, trial = {};
+      Object.keys(retire).forEach(function (k) { trial[k] = true; }); trial[at] = true;
+      var t2 = assign(trial, { after: at });
+      if (t2.vehicles.length <= cur.vehicles.length) { retire = trial; cur = t2; }
+      else cur = { vehicles: cur.vehicles, next: assign(retire, { after: at }).next };
+    }
+    vehicles = assign(retire).vehicles;
+    vehicles.forEach(function (v) { v.runs.forEach(function (r) { r.vehicle = v.idx; }); delete v.retired; });
 
     var withDepot = model.pullInOut !== 'NONE';
     if (withDepot) relieveTerminals(model, vehicles, errors);

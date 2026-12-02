@@ -156,7 +156,9 @@ FALKO.core.operational = (function () {
         var a = v.runs[i], b = v.runs[i + 1];
         if (a.dest !== b.origin || a.dest === model.depot.code) continue;
         var ref = b.type === 'SERVICE' ? b : a;
-        list.push({ veh: 10 + v.idx, code: a.dest, from: a.arr, to: b.dep, prev: a, next: b, choices: platsFor(model, a.dest, ref) });
+        // กลยุทธ์ "M v,k,PTH PTH_WB" กำหนดชานชาลาของเที่ยวนั้นเอง
+        var forced = (a.platAt && a.platAt[a.dest]) || (b.platAt && b.platAt[b.origin]);
+        list.push({ veh: 10 + v.idx, code: a.dest, from: a.arr, to: b.dep, prev: a, next: b, choices: forced ? [forced] : platsFor(model, a.dest, ref) });
       }
     });
     list.sort(function (x, y) { return x.from - y.from; });

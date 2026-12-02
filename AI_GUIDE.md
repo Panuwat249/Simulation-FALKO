@@ -26,6 +26,7 @@ GIF แปลงเป็น PNG ดูได้ด้วย PowerShell `System.
    │  core/parser.js        parse()          -> model  (ตารางเชิงสัญลักษณ์)
    │  core/expand.js        run(model)       -> runs[]  = Construction / Expand Timetable
    │  core/scheduling.js    run(model,runs)  -> {vehicles, allRuns}  = Vehicle Scheduling
+   │  core/strategy.js      apply(model,sched) กลยุทธ์ M ของ FALKO (STRATEGY) เลื่อนเที่ยว/ชานชาลารายเที่ยว
    │  core/operational.js   run(model,sched) -> {conflicts, headways, stats} = Operational Planning / Routing
    │  core/simulation.js    run(model,sched) -> {actual, summary}   = Simulation
    ▼
@@ -80,6 +81,10 @@ frequency.html : js/pages/frequency.js
   65 วิขึ้นไปแผนจริงติด) ต้องโหลด data/topology.js + data/intervalleRef.js + core/intervalle.js (frequency.html โหลดแล้ว)
 - `core/advisor.js suggestStart(code, trip, from, to, headway)`: หาเวลาเริ่ม (เลื่อนทีละ 30 วิ ครบหนึ่ง headway) และ OFFSET (+-10 นาที)
   ที่ conflict น้อยสุด ; ใช้ในหน้า frequency.html ปุ่ม "หาเวลาเริ่มที่ไม่ conflict"
+- จัดรถ (`scheduling.run`) แบบ FALKO ตรวจกับ .hst ของ 3_CHW1510851215_130 ตรงทุกเที่ยว: FIFO (คันที่พร้อมก่อนออกก่อน)
+  + ปลดรถส่วนเกินเข้า depot ที่ PTH เมื่อมีรถพร้อม >= 2 คันและปลดแล้วไม่ต้องเบิกรถเพิ่ม (Train 13 เข้า depot 20:34)
+- แผนจริงไม่มี conflict ใน FALKO เพราะ .par มีกลยุทธ์ M 146 ข้อ -> `STRATEGY` ใน preset weekday ; ตารางดิบ (ตัด STRATEGY) ชนที่ PTH 16 จุด
+  นำเข้า: File > Open เลือก .FPL + .PFD (Set -> Line, TURN) + .par (STRATEGY) พร้อมกัน (`fpl.importFpl(text, name, {pfd, par})`)
 - `operational.turnarounds` (แทน terminalOccupancy): การกลับหัว/รอที่ปลายทางของรถแต่ละคัน + ชานชาลา -> `R.ops.turnarounds`
   ปลายทางมีชานชาลากลับหัวเดียวแบบแผนจริง (`TURN_PLATS`: PTH_EB, SVB_CITY_WB) และรถคันก่อนต้องออก `TURN_CLEAR` = 60 วินาที
   ก่อนคันถัดไปเข้า ไม่งั้น conflict PLATFORM ; calibrate กับแผน 3_CHW1510851215_130 (conflict ดิบตรงเที่ยวที่แผนจริงใช้กลยุทธ์ M เลื่อน)

@@ -77,7 +77,24 @@ FALKO.core.fpl = (function () {
   }
 
   /* ข้อความ .FPL -> โค้ดแผน (string) */
-  function importFpl(text, planName) {
+  /* .PFD -> { M0: { lines: ['L2','L3'], turn: 30 | null, offset: sec | null } }
+   *   "M M0 L2+L3 1 0 1 30 2 L2 L3 y"   ไป-กลับต่อกันแบบ FALKO คำนวณเอง: เวลากลับหัว 30 วินาที
+   *   "M M0 L2;L3 1 1602 1 0 2 L2 L3 y" เที่ยวกลับออกหลังเที่ยวไป OFFSET 1602 วินาที */
+  function parsePfdSets(pfd) {
+    var out = {};
+    String(pfd || '').split(/\r?\n/).forEach(function (ln) {
+      var tk = ln.trim().split(/\s+/);
+      if (tk[0] !== 'M' || !tk[2]) return;
+      var serial = tk[2].indexOf('+') >= 0, ls = tk[2].split(/[+;]/);
+      out[tk[1]] = { lines: ls, turn: serial ? +tk[6] : null, offset: serial ? null : +tk[4] };
+    });
+    return out;
+  }
+
+  /* opts: { pfd: ข้อความ .PFD, par: ข้อความ .par } (ไม่บังคับ) ช่วยให้ได้ Line/เวลากลับหัว/กลยุทธ์ตรงแผนจริง */
+  function importFpl(text, planName, opts) {
+    opts = opts || {};
+    var sets = opts.pfd ? parsePfdSets(opts.pfd) : null;
     var lines = String(text).split(/\r?\n/);
     var trips = [], hs = [], fleet = null, ttype = null;
     lines.forEach(function (ln) {
@@ -110,14 +127,19 @@ FALKO.core.fpl = (function () {
     else if (ttype) out.push('# ชนิดรถในไฟล์ = ' + ttype + ' (ไม่มีใน data/trainTypes.js จึงใช้ค่าเริ่มต้น)');
     if (fleet) out.push('FLEET ' + fleet);
     out.push('DEPOT DP1 CAPACITY 100', 'RUNLEVEL 1', 'MINHEADWAY 2:00', 'MINTURN 1:00', '');
-    out.push('# หมายเหตุ: ไฟล์ .FPL ไม่ระบุว่า Trip ใช้ Line (h) ไหน จึงจับคู่ตามลำดับ กรุณาตรวจ DWELL');
-    out.push('# และไม่มี OFFSET (เวลาออกเที่ยวกลับ) ใช้ค่าอัตโนมัติ ถ้ามีไฟล์ .exp_fpl ให้ดูเวลาบรรทัด _L10 ลบ _L00');
-    var pairs = [];
+    if (sets) out.push('# Line และเวลากลับหัวของแต่ละ Trip อ่านจาก Set (M) ในไฟล์ .PFD');
+    else {
+      out.push('# หมายเหตุ: ไม่ได้เลือกไฟล์ .PFD มาด้วย จึงจับคู่ Trip กับ Line (h) ตามลำดับ และใช้เวลากลับหัว MINTURN ทุก Trip');
+      out.push('# (เปิดใหม่โดยเลือก .FPL + .PFD + .par พร้อมกัน จะได้ Line / TURN / กลยุทธ์ตรงแผนจริง)');
+    }
+    var pairs = [], hByName = {};
+    hs.forEach(function (h) { hByName[h.line] = h; });
     for (var k = 0; k + 1 < hs.length; k += 2) pairs.push([hs[k], hs[k + 1]]);
     if (hs.length % 2 === 1) pairs.push([hs[hs.length - 1]]);
 
     trips.forEach(function (t, i) {
-      var pair = pairs[i] || [];
+      var S = sets && sets[t.set];
+      var pair = S ? S.lines.map(function (n) { return hByName[n]; }).filter(Boolean) : (pairs[i] || []);
       var isExpress = pair.length && pair[0].stations.every(function (s) { return /EXPRESS/.test(s.name); });
       out.push('', '# f ' + t.name + ' ' + t.set + (pair.length ? '  ->  h ' + pair.map(function (p) { return p.line; }).join(', ') : ''));
       out.push('TRIP ' + t.name + ' LINE ' + (isExpress ? 'EXPRESS' : 'CITY'));
@@ -137,8 +159,16 @@ FALKO.core.fpl = (function () {
         var best = Object.keys(common).sort(function (a, b) { return common[b] - common[a]; })[0];
         if (best) out.push('  DWELL ALL ' + best + (dir ? ' ' + dir : ''));
       });
+      if (S && S.turn != null && !isNaN(S.turn)) out.push('  TURN ' + mmss(S.turn) + '                 # .PFD: M ' + t.set + ' ' + S.lines.join('+') + ' ... ' + S.turn);
+      if (S && S.offset != null && !isNaN(S.offset)) out.push('  OFFSET ' + mmss(S.offset));
       out.push('END');
     });
+    // กลยุทธ์ที่นักวางแผนใส่เอง (เลื่อนเที่ยว/ชานชาลารายเที่ยว) จาก .par
+    var strat = opts.par && FALKO.core.strategy ? FALKO.core.strategy.fromPar(opts.par) : [];
+    if (strat.length) {
+      out.push('', '# ---- กลยุทธ์ M จาก .par (' + strat.length + ' ข้อ) = นักวางแผนเลื่อนเที่ยวเองเพื่อแก้ conflict ; ลบออก = ตารางดิบ ----');
+      strat.forEach(function (s) { out.push('STRATEGY ' + s); });
+    }
     // ลบ DWELL ปลายทางที่ซ้ำ (มีทั้งใน h ฝั่ง EB และ WB)
     var seen = {}, cleaned = [];
     out.forEach(function (l) {
@@ -149,5 +179,5 @@ FALKO.core.fpl = (function () {
     return cleaned.join('\n') + '\n';
   }
 
-  return { exportFpl: exportFpl, importFpl: importFpl, yPos: yPos };
+  return { exportFpl: exportFpl, importFpl: importFpl, parsePfdSets: parsePfdSets, yPos: yPos };
 })();

@@ -167,7 +167,7 @@ FALKO.core.expand = (function () {
         // OFFSET อัตโนมัติแบบ FALKO (Set "L0+L1 ... 1 <turn>"): เที่ยวกลับออก = ถึงปลายทาง + เวลาจอดปลายทาง + เวลากลับหัว (MINTURN)
         // ตรวจกับแผนจริง 3_CHW1510851215_130: วิ่ง 1512 + จอด SVB 180 + 60 = 1752 = L10 - L00 ใน .exp_fpl
         var probe = buildRun(model, trip, 'EB', 0, errors);
-        offset = probe.arr + probe.termDwell + (model.minTurn || 0);
+        offset = probe.arr + probe.termDwell + (trip.turn != null ? trip.turn : (model.minTurn || 0));
       }
       trip.effectiveOffset = offset;
       times.forEach(function (t) {

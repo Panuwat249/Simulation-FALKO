@@ -39,6 +39,8 @@ FALKO.core.pipeline = (function () {
     step('scheduling', '2. Vehicle Scheduling', function () {
       R.sched = C.scheduling.run(R.model, R.runs);
       R.errors = R.errors.concat(R.sched.errors);
+      // กลยุทธ์ที่นักวางแผนใส่เอง (STRATEGY M ...) = เลื่อนเที่ยว/ชานชาลารายเที่ยวแบบ .par ของ FALKO
+      if (C.strategy) { R.strat = C.strategy.apply(R.model, R.sched); R.warnings = R.warnings.concat(R.strat.warnings); }
     });
     step('operational', '3. Operational Planning / Routing', function () {
       R.ops = C.operational.run(R.model, R.sched);

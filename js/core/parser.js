@@ -35,6 +35,7 @@ FALKO.core.parser = (function () {
       tsrs: [],               // Temporary Speed Restriction [{from, to (m), speed km/h, dir, note}]
       trips: [],
       delays: [],
+      strategies: [],         // กลยุทธ์ FALKO ที่นักวางแผนใส่เอง (STRATEGY M ...) ใช้หลัง Vehicle Scheduling
       errors: [],
       warnings: []
     };
@@ -140,6 +141,10 @@ FALKO.core.parser = (function () {
           case 'OFFSET': {
             var o = dur(n, tk[1], 'OFFSET'); if (!isNaN(o)) trip.offset = o; return;
           }
+          case 'TURN': {
+            // เวลากลับหัวของ Set นี้ (FALKO .PFD "M M0 L2+L3 1 0 1 <turn>") ใช้คิด OFFSET อัตโนมัติแทน MINTURN
+            var tu = dur(n, tk[1], 'TURN'); if (!isNaN(tu)) trip.turn = tu; return;
+          }
           case 'DIR': {
             var dd = String(tk[1] || '').toUpperCase();
             if (['EB', 'WB', 'BOTH'].indexOf(dd) < 0) { err(n, 'DIR ต้องเป็น EB, WB หรือ BOTH'); return; }
@@ -155,7 +160,7 @@ FALKO.core.parser = (function () {
           case 'TRIP':
             err(n, 'เปิด TRIP ใหม่ก่อนปิด TRIP ' + trip.name + ' (ลืมใส่ END)'); return;
           default:
-            err(n, 'คำสั่ง "' + tk[0] + '" ใช้ในบล็อก TRIP ไม่ได้ (ใช้ได้: SLOT, DEPART, DWELL, OFFSET, GAP, ACTIVE, DIR, LINE, END)');
+            err(n, 'คำสั่ง "' + tk[0] + '" ใช้ในบล็อก TRIP ไม่ได้ (ใช้ได้: SLOT, DEPART, DWELL, OFFSET, TURN, GAP, ACTIVE, DIR, LINE, END)');
             return;
         }
       }
@@ -163,6 +168,11 @@ FALKO.core.parser = (function () {
       /* ---------- คำสั่งระดับแผน ---------- */
       switch (cmd) {
         case 'PLAN': M.plan = tk.slice(1).join('_') || 'UNTITLED'; return;
+        case 'STRATEGY': {
+          // กลยุทธ์ FALKO (.par Betriebs-Parameter/strategien) เช่น STRATEGY M ]11,6[ +00:01:00 (ดู core/strategy.js)
+          if (tk.length < 3) { err(n, 'STRATEGY ต้องมีรูปแบบ เช่น STRATEGY M ]11,6[ +00:01:00'); return; }
+          M.strategies.push({ line: n, text: tk.slice(1).join(' ') }); return;
+        }
         case 'TRAINTYPE':
           // ตรวจตอนจบไฟล์ (เพราะ TRAINTYPEDEF อาจอยู่ทีหลัง)
           if (!tk[1]) { err(n, 'TRAINTYPE ต้องมีชื่อชนิดรถ'); return; }
