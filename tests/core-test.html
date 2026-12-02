@@ -331,6 +331,12 @@
     'เริ่ม ' + FALKO.core.time.fmt(adv.best.from) + ' OFFSET ' + adv.best.offset + ' เหลือ ' + adv.best.n + ' (ลอง ' + adv.tried + ' แบบ)');
   var expT = FALKO.core.exportPack.build(R, {}).files.find(function (f) { return /\.exp_fpl$/.test(f.name); }).data;
   check('.exp_fpl: เวลาเป็นวินาทีเต็ม', !/\d\.\d{3,}/.test(expT.replace(/-1\.000000|0\.\d{6}/g, '')));
+  // กลับหัวที่ปลายทาง: ต่อเที่ยวขาไป-ขากลับของรถคันเดียวกัน + ชานชาลา (หลักก่อน สำรองเมื่อมีรถจอด)
+  var tuW = R.ops.turnarounds, tuE = FALKO.core.pipeline.generate(FALKO.data.presets[1].code).ops.turnarounds;
+  check('กลับหัวที่ปลายทาง: มีทุกคู่เที่ยวต่อกัน, ชานชาลาหลัก SVB_CITY_WB/PTH_EB, สำรองเมื่อมีรถจอด', tuW.length > 100 &&
+    tuW.every(function (x) { return x.to >= x.from && /^(PTH_EB|PTH_WB|SVB_CITY_WB|SVB_CITY_EB)$/.test(x.plat); }) &&
+    tuW.some(function (x) { return x.code === 'SVB' && x.plat === 'SVB_CITY_WB'; }) && tuE.some(function (x) { return x.alt; }),
+    'weekday ' + tuW.length + ' (สำรอง ' + tuW.filter(function (x) { return x.alt; }).length + ') / weekend สำรอง ' + tuE.filter(function (x) { return x.alt; }).length);
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

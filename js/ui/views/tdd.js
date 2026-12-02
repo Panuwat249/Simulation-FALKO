@@ -59,7 +59,7 @@ FALKO.ui.views.tdd = (function () {
   }
 
   /* ---------- การแปลงพิกัด (รองรับทั้ง 2 แบบ) ---------- */
-  function M() { return view.orient === 'v' ? { l: 58, r: 26, t: 30, b: 32 } : { l: 64, r: 56, t: 30, b: 16 }; }
+  function M() { return view.orient === 'v' ? { l: 58, r: 26, t: 44, b: 32 } : { l: 132, r: 56, t: 30, b: 16 }; }   // v: บรรทัดบนเผื่อชื่อชานชาลา
   function clampSpan(s) { return Math.min(22 * 3600, Math.max(900, s)); }
   function height() { var g = D.$('graphic'); return Math.max(view.orient === 'v' ? 440 : 380, (g ? g.clientHeight : 600) - 190); }
   function plotW() { var m = M(); return wrap.clientWidth - m.l - m.r; }
@@ -101,13 +101,34 @@ FALKO.ui.views.tdd = (function () {
 
     g.strokeStyle = cText; g.lineWidth = 1; g.strokeRect(m.l + .5, m.t + .5, plotW(), plotH());
     g.setLineDash([3, 3]); g.strokeStyle = cGrid; g.font = '12px ' + font;
-    // เส้นสถานี
+    // เส้นสถานี (สถานีที่มีการกลับหัว: แสดงชานชาลาหลักที่ใช้ เช่น "SVB · SVB_CITY_WB")
+    var mainPlat = {}, lastLabY = null;
+    (R && R.ops && R.ops.turnarounds || []).forEach(function (x) { if (!x.alt) mainPlat[x.code] = x.plat; });
     FALKO.data.stations.forEach(function (s, i) {
       if (i < view.s0 || i > view.s1) return;
-      var p = pos(s.km, view.t0);
+      var p = pos(s.km, view.t0), lab = s.code + (mainPlat[s.code] ? ' · ' + mainPlat[s.code] : '');
       g.fillStyle = cText; g.beginPath();
-      if (vert) { var x = Math.round(p[0]) + .5; g.moveTo(x, m.t); g.lineTo(x, m.t + plotH()); g.stroke(); g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(s.code, x, m.t - 6); }
-      else { var y = Math.round(p[1]) + .5; g.moveTo(m.l, y); g.lineTo(m.l + plotW(), y); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(s.code, m.l - 8, y); }
+      if (vert) {
+        var x = Math.round(p[0]) + .5; g.moveTo(x, m.t); g.lineTo(x, m.t + plotH()); g.stroke(); g.textBaseline = 'bottom';
+        g.textAlign = 'center'; g.fillText(s.code, x, m.t - 6);
+        if (mainPlat[s.code]) {   // ชานชาลาหลักที่ใช้กลับหัว: บรรทัดบน (สถานีปลายชิดขอบจัดชิดด้านใน)
+          g.fillStyle = cMuted; g.font = '10px ' + font; g.textAlign = i === view.s0 ? 'left' : i === view.s1 ? 'right' : 'center';
+          g.fillText('ชานชาลา ' + mainPlat[s.code], i === view.s0 ? x - 4 : i === view.s1 ? x + 4 : x, m.t - 20); g.font = '12px ' + font;
+        }
+      }
+      else {
+        var y = Math.round(p[1]) + .5, term = i === view.s0 || i === view.s1;
+        g.moveTo(m.l, y); g.lineTo(m.l + plotW(), y); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle';
+        // ป้ายสถานีชิดกันเกิน (เช่น PTH/RPR ห่าง 4 px) ข้ามสถานีกลาง ; ปลายทางแสดงชานชาลาที่ใช้กลับหัวต่อท้าย
+        if (term || lastLabY == null || Math.abs(y - lastLabY) >= 13) {
+          if (!term && i + 1 === view.s1 && Math.abs(pos(FALKO.data.stations[view.s1].km, view.t0)[1] - y) < 13) return;
+          var pw = 0;
+          if (mainPlat[s.code]) { g.font = '10px ' + font; pw = g.measureText(mainPlat[s.code]).width + 6; g.font = '12px ' + font; }
+          g.fillText(s.code, m.l - 8 - pw, y);
+          if (mainPlat[s.code]) { g.fillStyle = cMuted; g.font = '10px ' + font; g.fillText(mainPlat[s.code], m.l - 8, y); g.font = '12px ' + font; }
+          lastLabY = y;
+        }
+      }
     });
     // แกนระยะทาง km
     g.fillStyle = cMuted;
@@ -158,6 +179,23 @@ FALKO.ui.views.tdd = (function () {
       }
     });
     g.setLineDash([]);
+    // การกลับหัว/รอที่ปลายทาง: ต่อเส้นขาไปกับขากลับของรถคันเดียวกัน + บอกชานชาลา (operational.turnarounds)
+    var cWarn = D.cssVar('--c-warn') || '#b45309';
+    (R.ops && R.ops.turnarounds || []).forEach(function (x) {
+      if (x.to < view.t0 || x.from > view.t1 || !FALKO.data.stationByCode(x.code)) return;
+      var km = kmOf(x.code), p1 = pos(km, x.from), p2 = pos(km, x.to), vs = D.vehicleStyle(x.veh - 10);
+      g.strokeStyle = vs.color; g.lineWidth = 3; g.setLineDash([]); g.globalAlpha = .9;
+      g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.stroke(); g.globalAlpha = 1;
+      segs.push({ x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], turn: x });
+      var len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      // ป้ายบนกราฟเฉพาะชานชาลาสำรอง (ชานชาลาหลักแสดงที่หัวสถานี) ; ชี้ที่เส้นดูชานชาลาได้ทุกเส้น
+      if (view.labels && x.alt && len >= 10 && span <= 4 * 3600) {
+        g.font = '10px ' + D.cssVar('--font-mono'); g.fillStyle = x.alt ? cWarn : cText;
+        var lab = x.plat.replace(/^(PTH|SVB|MAS)_/, '$1 ');
+        if (vert) { g.textAlign = km > (k0() + k1()) / 2 ? 'right' : 'left'; g.textBaseline = 'middle'; g.fillText(lab, p1[0] + (g.textAlign === 'right' ? -5 : 5), (p1[1] + p2[1]) / 2); }
+        else { g.textAlign = 'center'; g.textBaseline = km > (k0() + k1()) / 2 ? 'bottom' : 'top'; g.fillText(lab, (p1[0] + p2[0]) / 2, p1[1] + (g.textBaseline === 'bottom' ? -4 : 4)); }
+      }
+    });
     (R.ops ? R.ops.conflicts : []).forEach(function (c) {
       if (c.time < view.t0 || c.time > view.t1 || !FALKO.data.stationByCode(c.station)) return;
       var p = pos(kmOf(c.station), c.time);
@@ -173,6 +211,7 @@ FALKO.ui.views.tdd = (function () {
     // Line ที่กำหนดสีเอง
     var usedL = {};
     R.model.trips.forEach(function (t) { var c = D.lineColor(R.model, t.line); if (c && !usedL[t.line]) { usedL[t.line] = 1; legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + c }), 'Line ' + t.line])); } });
+    legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + D.cssVar('--c-text-2') + ';border-top-width:3px' }), 'กลับหัว/รอที่ปลายทาง (ป้าย = ชานชาลา, สีส้ม = ชานชาลาสำรอง)']));
     if (view.depot) legend.appendChild(h('span', {}, [h('i', { class: 'dash', style: 'border-color:' + D.cssVar('--c-depot-run') }), 'Pull-Out / Pull-In']));
     if (simOn) legend.appendChild(h('span', {}, [h('i', { style: 'border-color:' + D.cssVar('--c-actual') }), 'Simulated (ล่าช้า)']));
   }
@@ -186,11 +225,32 @@ FALKO.ui.views.tdd = (function () {
     var best = null, bd = 10;
     segs.forEach(function (s) { var d = distSeg(x, y, s); if (d < bd) { bd = d; best = s; } });
     if (!best) { tip.hidden = true; return; }
+    if (best.turn) {
+      var x0 = best.turn;
+      tip.innerHTML = '<b>Train ' + x0.veh + '</b> กลับหัว/รอที่ ' + x0.code + '<br>ชานชาลา <b class="mono">' + x0.plat + '</b>' + (x0.alt ? ' (ชานชาลาสำรอง: ชานชาลาหลักมีรถจอดอยู่)' : '') +
+        '<br>ถึง ' + T.fmt(x0.from) + ' (' + x0.prevId + ') &rarr; ออก ' + T.fmt(x0.to) + ' (' + x0.nextId + ')<br>รอ ' + T.fmtDur(x0.to - x0.from);
+      placeTip(x, y); return;
+    }
     var r = best.run, a = R.sim && R.sim.actual[r.trainId];
     var type = { SERVICE: 'Regular Trip', PULL_OUT: 'Pull-Out Trip', PULL_IN: 'Pull-In Trip' }[r.type];
     tip.innerHTML = '<b class="mono">' + r.trainId + '</b> &nbsp;Train ' + (10 + r.vehicle) + '<br>' + type + ' · ' + D.esc(r.trip) + ' · ' + r.dir +
-      '<br>' + r.origin + ' ' + T.fmt(r.dep) + ' &rarr; ' + r.dest + ' ' + T.fmt(r.arr) +
+      '<br>' + r.origin + ' ' + T.fmt(r.dep) + ' &rarr; ' + r.dest + ' ' + T.fmt(r.arr) + platLine(r) +
       (st && st.simulated && a && a.delayEnd > 1 ? '<br>Simulated: ล่าช้า ' + T.fmtDur(a.delayEnd) : '') + '<br>เวลาที่ชี้ ' + T.fmt(tAt(x, y));
+    placeTip(x, y);
+  }
+  /* ชานชาลาต้น/ปลายทางของเที่ยว (Service ตาม Line รวม LINEDEF VIA ; ปลายทางใช้ชานชาลาที่จัดให้กลับหัว) */
+  function platLine(r) {
+    var TP = FALKO.core.topology; if (!TP || !FALKO.data.topology) return '';
+    var tu = (R.ops && R.ops.turnarounds) || [];
+    function plat(code, end) {
+      if (code === R.model.depot.code) return 'depot';
+      var t = tu.find(function (x) { return end ? x.prevId === r.trainId : x.nextId === r.trainId; });
+      if (t) return t.plat;
+      return r.type === 'SERVICE' ? TP.stationPlatform(R.model, r.line, r.dir, code, false) : TP.platformName(code, r.dir, 'city');
+    }
+    return '<br>ชานชาลา: <span class="mono">' + plat(r.origin, false) + '</span> &rarr; <span class="mono">' + plat(r.dest, true) + '</span>';
+  }
+  function placeTip(x, y) {
     tip.hidden = false;
     var tx = x + 14, ty = y + 14;
     if (tx + 230 > wrap.clientWidth) tx = x - 240;

@@ -128,6 +128,48 @@ FALKO.core.operational = (function () {
     return res;
   }
 
+  /*
+   * การกลับหัว/รอที่สถานีปลายทาง + ชานชาลาที่ใช้ (แบบ FALKO)
+   *   ทุกคู่เที่ยวต่อกันของรถคันเดียวกันที่ ปลายทางเที่ยวก่อน = ต้นทางเที่ยวถัดไป -> รถจอดอยู่ตั้งแต่ถึงจนออก
+   *   ชานชาลา: ใช้ชานชาลาหลักก่อน (ตามไฟล์จริง: SVB_CITY_WB รางกลาง, PTH_EB) ถ้ามีรถจอดอยู่ใช้ชานชาลาสำรอง
+   *   (SVB_CITY_EB ลูปนอก = กลยุทธ์ "st SVB_CITY SVB_CITY_EB" ใน .par, PTH_WB) ; เต็มทั้งหมด = conflict PLATFORM
+   * ผล: out.turnarounds = [{ veh, code, from, to, plat, alt, prev, next }]
+   */
+  var TURN_PLATS = { 'PTH|city': ['PTH_EB', 'PTH_WB'], 'SVB|city': ['SVB_CITY_WB', 'SVB_CITY_EB'],
+                     'SVB|express': ['SVB_EXPRESS_EB', 'SVB_EXPRESS_WB'], 'MAS|express': ['MAS_EXPRESS_EB', 'MAS_EXPRESS_WB'] };
+  function platsFor(model, code, run) {
+    var nt = run && run.type === 'SERVICE' ? FALKO.core.expand.lineDef(run.line, model).nodeType : 'city';
+    var key = code + '|' + (nt === 'express' ? 'express' : 'city');
+    if (TURN_PLATS[key]) return TURN_PLATS[key];
+    var TP = FALKO.core.topology;
+    if (TP && FALKO.data.topology) return ['EB', 'WB'].map(function (d) { return TP.platformName(code, d, nt); }).filter(Boolean);
+    return [code + '_EB', code + '_WB'];
+  }
+  function turnarounds(model, vehicles, out) {
+    var list = [];
+    vehicles.forEach(function (v) {
+      for (var i = 0; i + 1 < v.runs.length; i++) {
+        var a = v.runs[i], b = v.runs[i + 1];
+        if (a.dest !== b.origin || a.dest === model.depot.code) continue;
+        var ref = b.type === 'SERVICE' ? b : a;
+        list.push({ veh: 10 + v.idx, code: a.dest, from: a.arr, to: b.dep, prev: a, next: b, choices: platsFor(model, a.dest, ref) });
+      }
+    });
+    list.sort(function (x, y) { return x.from - y.from; });
+    var busy = {};   // ชานชาลา -> เวลาที่ว่าง
+    list.forEach(function (x) {
+      var free = x.choices.filter(function (p) { return !(busy[p] > x.from); });
+      x.plat = free[0] || x.choices[0]; x.alt = x.plat !== x.choices[0];
+      if (!free.length) {
+        out.conflicts.push({ severity: 'error', kind: 'PLATFORM', time: x.from, station: x.code, runs: [x.prev.trainId, x.next.trainId],
+          msg: x.code + ' ' + T.fmt(x.from) + ': Train ' + x.veh + ' กลับหัว/รอ ' + T.fmt(x.from) + '-' + T.fmt(x.to) + ' แต่ชานชาลา ' + x.choices.join(', ') +
+               ' มีรถจอดอยู่ครบแล้ว (ลด OFFSET/เวลาจอด หรือส่งรถเข้า depot)' });
+      }
+      busy[x.plat] = Math.max(busy[x.plat] || 0, x.to);
+    });
+    out.turnarounds = list.map(function (x) { return { veh: x.veh, code: x.code, from: x.from, to: x.to, plat: x.plat, alt: x.alt, prevId: x.prev.trainId, nextId: x.next.trainId }; });
+  }
+
   function terminalOccupancy(model, vehicles, out) {
     ['PTH', 'SVB'].forEach(function (code) {
       var st = FALKO.data.stationByCode(code), ev = [];
@@ -200,7 +242,7 @@ FALKO.core.operational = (function () {
     headwayCheck(model, sched.allRuns, out);
     overtakeCheck(model, sched.allRuns, out);
     routeCheck(model, sched, out);
-    terminalOccupancy(model, sched.vehicles, out);
+    turnarounds(model, sched.vehicles, out);   // แทน terminalOccupancy: ระบุชานชาลาที่ใช้กลับหัวด้วย
     depotOccupancy(model, sched.vehicles, out);
     var hw = originHeadways(sched.allRuns);
     if (model.maxHeadway) {
