@@ -60,6 +60,15 @@ M M0 L0+L1 1 0 1 296 2 L0 L1 0.775589                      หรือ "La;Lb" 
 - ค่าที่แก้ตามแผน: zugtyp, fahrzeit_reserve, nom_haltezeit, spez_nom_haltezeiten, mit_depot_fahrten, leerfahrt->nutzfahrt (อ้างชื่อ Line), linienfarbe, langsam_fahrstellen
 - ไฟล์เป็น Windows-1252 (มีส่วน `Störungs-Parameter`) ค่าที่มีช่องว่างในตัวเขียน `\s`
 - อย่าเพิ่มส่วน (section) ที่ FALKO ไม่รู้จัก
+- `Betriebs-Parameter / strategien`: ต้องตัดกลยุทธ์ที่อ้างเลขขบวน (`M 22,4[ +00:00:30` = Buffer reducing modification, `m/c/d/cr`)
+  ของแผนต้นแบบออก ไม่งั้น FALKO: "Buffer reducing modification Strategy in line 29: Train '22' does not exist" แล้วใช้เมนูไม่ได้
+  ; `zugnummern` (Standzeiten / Verspaetungsverlauf) ใช้เลขรถของแผน
+
+## เวลาแก้ไขไฟล์ (สำคัญ)
+
+FALKO ตรวจว่าไฟล์ผลลัพธ์ใหม่กว่าไฟล์ต้นทาง ไม่งั้นถาม "Data Object 'Expanded Timetable' (...exp_pfd) is not up-to-date ! Proceed with re-generation"
+ลำดับในไฟล์จริง: .FPL/.PFD -> .exp_fpl/.exp_pfd (+2 วิ) -> stoerung -> .hst (+6) -> auftraege*, init_intervalle, .bup (+8) -> oper_intervalle (+16) -> .par (+18)
+เว็ปตั้งเวลาใน .zip ตามลำดับนี้ (`exportPack.stageOf`) ; แตก zip ด้วย Windows Extract All / 7-Zip จะคงเวลาไว้
 
 ## init_intervalle / oper_intervalle / simu_intervalle / sim_to_gr  (สร้างโดย `js/core/intervalle.js`)
 

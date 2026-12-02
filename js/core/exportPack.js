@@ -187,6 +187,22 @@ FALKO.core.exportPack = (function () {
       seg = seg.slice(0, k + 1) + key + ' { ' + (val === '' ? '' : val + ' ') + '} ' + cr + seg.slice(lineEnd);
       txt = txt.slice(0, s) + seg + txt.slice(e);
     }
+    function getKV(section, key) {
+      var s = txt.indexOf(section + ' {'); if (s < 0) return null;
+      var e = txt.indexOf('\n} ', s), seg = txt.slice(s, e < 0 ? txt.length : e), k = seg.indexOf('\n' + key + ' { ');
+      if (k < 0) return null;
+      var line = seg.slice(k + 1, seg.indexOf('\n', k + 1)).replace(/\r$/, '');
+      return line.slice(key.length + 3).replace(/ ?\} ?$/, '').trim();
+    }
+    // กลยุทธ์ที่อ้าง "เลขขบวน" ของแผนต้นแบบ (เช่น M 22,4[ +00:00:30 = Buffer reducing modification ของขบวน 22)
+    // ใช้กับแผนอื่นไม่ได้ (FALKO: "Train '22' does not exist") -> เอาออก เหลือเฉพาะกลยุทธ์ของสถานี/depot (st, o, i, #)
+    var strat = getKV('Betriebs-Parameter', 'strategien');
+    if (strat != null) setKV('Betriebs-Parameter', 'strategien', strat.split(' ').filter(function (x) { return !/^[MmcdC]\\s/.test(x) && !/^cr\\s/.test(x); }).join(' '));
+    // การแสดงผลที่อ้างเลขขบวน -> ใช้เลขรถของแผนนี้
+    var vehNos = c.R.sched.vehicles.map(function (v) { return 10 + v.idx; });
+    setKV('Standzeiten/Verspaetung-Parameter', 'zugnummern', vehNos[0] || 11);
+    setKV('Verspaetungsverlauf-Szenario-Parameter', 'zugnummern', vehNos.join(' '));
+    setKV('Verspaetungsverlauf-Szenario-Parameter', 'farben', vehNos.map(function (n, i) { return 'roygbvs'.charAt(i % 7); }).join(' '));
     var t0 = m.trips.find(function (t) { return t.active !== false; }) || m.trips[0];
     function dw(st, term) { var d = t0 ? E.dwellOf(t0, 'EB', st, term) : (term ? 180 : 30); return term ? [d, Math.round(d * 2 / 3), d, Math.round(d * 5 / 3), 0, 0].join(',') : [d, Math.max(d - 5, 0), d, Math.round(d * 1.5), 0, 0].join(','); }
     var slots = Math.max(1, Math.max.apply(null, [0].concat(m.trips.map(function (t) { return t.slots.length + (t.departs && t.departs.length ? 1 : 0); }))));
@@ -414,8 +430,23 @@ FALKO.core.exportPack = (function () {
     if (f.group === 'WEB' || f.group === 'SIM') return pack.plan + '_Extra/';
     return pack.plan + '/';
   }
+  /* เวลาแก้ไขไฟล์เรียงตามลำดับที่ FALKO สร้าง (ไฟล์จริง CHW12_120) ไม่งั้น FALKO ถามว่า
+   * "Data Object 'Expanded Timetable' ... is not up-to-date" เพราะไฟล์ผลลัพธ์ต้องใหม่กว่าไฟล์ต้นทาง
+   *   0 s  stoerungen, beschreibung, sim_to_gr*, simu_intervalle, vicos500_*   (ไฟล์ที่ไม่ขึ้นกับการสร้างตาราง)
+   *   8 s  .FPL .PFD                (ตารางเชิงสัญลักษณ์ = ต้นทาง)
+   *  12 s  .exp_fpl .exp_pfd         (Expand)
+   *  16 s  stoerung ; 20 s .hst ; 24 s auftraege*, init_intervalle, .bup ; 32 s oper_intervalle ; 36 s .par */
+  function stageOf(name) {
+    var rules = [[/\.(FPL|PFD)$/, 8], [/\.exp_(fpl|pfd)$/, 12], [/^stoerung\./, 16], [/\.hst$/, 20],
+                 [/^auftraege|^init_intervalle\.|\.bup$/, 24], [/^oper_intervalle\./, 32], [/\.par$/, 36]];
+    for (var i = 0; i < rules.length; i++) if (rules[i][0].test(name)) return rules[i][1];
+    return 0;
+  }
   function zip(pack, only) {
-    var list = pack.files.filter(function (f) { return !only || only[f.name]; }).map(function (f) { return { name: folderOf(pack, f) + f.name, data: f.data }; });
+    var t0 = Date.now() - 120000;   // เริ่มก่อนเวลาปัจจุบัน 2 นาที ให้ไฟล์ล่าสุดไม่อยู่ในอนาคต
+    var list = pack.files.filter(function (f) { return !only || only[f.name]; }).map(function (f) {
+      return { name: folderOf(pack, f) + f.name, data: f.data, time: new Date(t0 + stageOf(f.name) * 1000) };
+    });
     return FALKO.core.zip.build(list);
   }
 

@@ -275,6 +275,15 @@
     ini.some(function (l) { return /^N \d+ \d+ \d+ 2449 683 \d+ \d+ \d+ \d+ 0 491 490 \d+$/.test(l); }) && ini.some(function (l) { return /^k \d+ \d+$/.test(l); }) &&
     simu.filter(function (l) { return /^T /.test(l); }).length === 840 && !simu.some(function (l) { return /^N /.test(l); }) && /^E \d+$/.test(sgr[0]) && sgr.some(function (l) { return /^z2 /.test(l); }),
     ini ? ini[0] + ' | ' + ini.filter(function (l) { return /^N /.test(l); }).slice(0, 2).join(' / ') : 'ไม่มีไฟล์');
+  // .par ไม่มีกลยุทธ์ที่อ้างเลขขบวนของแผนต้นแบบ (FALKO: "Buffer reducing modification Strategy ... Train '22' does not exist")
+  check('.par: ไม่มีกลยุทธ์ M/m/c/d ที่อ้างเลขขบวน, zugnummern เป็นรถของแผนนี้',
+    !/M\\s22/.test(parS) && /strategien \{ st\\sSVB_CITY\\sSVB_CITY_EB /.test(parS) && /\nzugnummern \{ 11 \} /.test(parS) && !/zugnummern \{ 11 12 13 21 22/.test(parS),
+    (parS.match(/strategien \{[^\r]{0,120}/) || [''])[0]);
+  // zip: เวลาไฟล์เรียงตามลำดับที่ FALKO สร้าง (ไฟล์ผลลัพธ์ใหม่กว่าต้นทาง) ไม่งั้นขึ้น "Expanded Timetable ... is not up-to-date"
+  var zl = FALKO.core.zip.list(FALKO.core.exportPack.zip(FALKO.core.exportPack.build(Rs, {})));
+  function zt(re) { var e = zl.find(function (x) { return re.test(x.name); }); return e ? e.time : null; }
+  var tF = zt(/\.FPL$/), tE = zt(/\.exp_pfd$/), tH = zt(/\.hst$/), tO = zt(/oper_intervalle/), tP = zt(/\.par$/);
+  check('zip: เวลาไฟล์ FPL < exp_pfd < hst < oper_intervalle < par', tF < tE && tE < tH && tH < tO && tO < tP, [tF, tE, tH, tO, tP].join(' < '));
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 

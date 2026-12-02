@@ -28,10 +28,12 @@ FALKO.core.zip = (function () {
     };
   }
 
+  /* f.time (Date, ไม่บังคับ) = เวลาแก้ไขของไฟล์นั้น ; FALKO ตรวจว่าไฟล์ผลลัพธ์ใหม่กว่าไฟล์ต้นทาง (ความละเอียด zip = 2 วินาที) */
   function build(files, when) {
-    var dt = dosTime(when || new Date());
+    var dt0 = dosTime(when || new Date());
     var parts = [], central = [], offset = 0;
     files.forEach(function (f) {
+      var dt = f.time ? dosTime(f.time) : dt0;
       var name = utf8(f.name), data = typeof f.data === 'string' ? utf8(f.data) : f.data, crc = crc32(data);
       var lh = new DataView(new ArrayBuffer(30));
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
@@ -63,7 +65,8 @@ FALKO.core.zip = (function () {
     while (p + 30 <= u8.length && dv.getUint32(p, true) === 0x04034b50) {
       var n = dv.getUint16(p + 26, true), x = dv.getUint16(p + 28, true), size = dv.getUint32(p + 18, true);
       var name = new TextDecoder().decode(u8.subarray(p + 30, p + 30 + n));
-      out.push({ name: name, size: size, crc: dv.getUint32(p + 14, true), data: u8.subarray(p + 30 + n + x, p + 30 + n + x + size) });
+      // time = ค่า DOS (วันที่ << 16 | เวลา) เทียบลำดับก่อน-หลังได้
+      out.push({ name: name, size: size, crc: dv.getUint32(p + 14, true), time: dv.getUint16(p + 12, true) * 65536 + dv.getUint16(p + 10, true), data: u8.subarray(p + 30 + n + x, p + 30 + n + x + size) });
       p += 30 + n + x + size;
     }
     return out;
