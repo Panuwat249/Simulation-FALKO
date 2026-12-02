@@ -224,7 +224,9 @@ FALKO.core.scheduling = (function () {
       var best = null;
       vehicles.forEach(function (v) {
         // LIFO: ใช้คันที่เพิ่งพร้อมล่าสุด คันที่รอนานจะได้ว่างยาวและถูกส่งเข้า depot (ไม่กินรางจอดปลายทาง)
-        if (v.at === r.origin && v.readyAt <= r.dep && (!best || v.readyAt > best.readyAt)) best = v;
+        // +1 วินาที: OFFSET อัตโนมัติ = เวลาวิ่ง + เวลาจอดพอดีเป๊ะ (มีเศษทศนิยม) ไม่งั้นรถที่พร้อม "พอดี" ถูกมองว่าไม่ทัน
+        // -> เบิกรถคันใหม่ แล้วรถทุกคันรอที่ปลายทางนานผิดปกติทั้งช่วง (เคยเกิดกับแผน Mawin_Test_1 ช่วงเช้า)
+        if (v.at === r.origin && v.readyAt <= r.dep + 1 && (!best || v.readyAt > best.readyAt)) best = v;
       });
       if (!best) {
         best = { idx: vehicles.length + 1, at: r.origin, readyAt: -Infinity, runs: [] };

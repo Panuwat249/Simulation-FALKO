@@ -337,6 +337,10 @@
     tuW.every(function (x) { return x.to >= x.from && /^(PTH_EB|PTH_WB|SVB_CITY_WB|SVB_CITY_EB)$/.test(x.plat); }) &&
     tuW.some(function (x) { return x.code === 'SVB' && x.plat === 'SVB_CITY_WB'; }) && tuE.some(function (x) { return x.alt; }),
     'weekday ' + tuW.length + ' (สำรอง ' + tuW.filter(function (x) { return x.alt; }).length + ') / weekend สำรอง ' + tuE.filter(function (x) { return x.alt; }).length);
+  // OFFSET อัตโนมัติ = เวลาวิ่ง + จอดพอดีเป๊ะ (เศษทศนิยม): รถที่พร้อมพอดีต้องได้เที่ยวกลับ ไม่ใช่เบิกรถใหม่แล้วรอที่ปลายทาง 18 นาที
+  var RTight = FALKO.core.pipeline.generate('PLAN TT\nTRAINTYPE city_line_120\nFLEET 9\nMINTURN 1:00\nTRIP A LINE CITY\n SLOT 04:00 06:00 EVERY 15:00\n DWELL ALL 30\n DWELL PTH 180\n DWELL SVB 180\nEND\n');
+  var svbTight = RTight.ops.turnarounds.filter(function (x) { return x.code === 'SVB'; }), maxW = Math.max.apply(null, svbTight.map(function (x) { return x.to - x.from; }));
+  check('กลับหัวพอดีเป๊ะ (OFFSET อัตโนมัติ): รอที่ SVB 3 นาที ไม่ใช้ชานชาลาสำรอง', maxW <= 181 && !svbTight.some(function (x) { return x.alt; }), 'รอสูงสุด ' + FALKO.core.time.fmtDur(maxW) + ', รถ ' + RTight.sched.vehicles.length);
   var packT = FALKO.core.exportPack.build(R, {}), fx = packT.files.find(function (f) { return /\.xlsx$/.test(f.name); }), ff = packT.files.find(function (f) { return /\.PFD$/.test(f.name); });
   check('Export: Excel แยกโฟลเดอร์ _Excel, ไฟล์ FALKO เป็น CRLF', FALKO.core.exportPack.folderOf(packT, fx) === packT.plan + '_Excel/' && FALKO.core.exportPack.folderOf(packT, ff) === packT.plan + '/' && /\r\n/.test(ff.data) && !/[^\r]\n/.test(ff.data));
 
