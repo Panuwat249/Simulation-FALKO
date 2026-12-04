@@ -146,18 +146,19 @@ FALKO.core.fpl = (function () {
       t.slots.forEach(function (s) { out.push('  SLOT ' + clk(s.start) + ' ' + clk(s.end) + ' EVERY ' + s.hws.map(mmss).join(' ')); });
       pair.forEach(function (h, k) {
         var dir = pair.length === 2 ? (k === 0 ? 'EB' : 'WB') : '';
-        var common = {};
+        // เวลาจอดรายสถานีตาม h ทุกสถานี (เดิมเก็บแค่ค่าที่พบบ่อย ทำให้ LKB 240 EB / RPR 240 WB หาย -> เวลาวิ่งเพี้ยน conflict เยอะ)
+        var common = {}, mid = [];
         h.stations.forEach(function (s) {
           if (s.val === '$') return;
           var code = stationFromFalko(s.name);
           var d = parseInt(s.val.split(',')[0], 10);
           if (!code || isNaN(d)) return;
-          var st = FALKO.data.stationByCode(code);
-          if (st.terminal) out.push('  DWELL ' + code + ' ' + d);
-          else common[d] = (common[d] || 0) + 1;
+          if (code === 'PTH' || code === 'SVB') out.push('  DWELL ' + code + ' ' + d);
+          else { common[d] = (common[d] || 0) + 1; mid.push([code, d]); }
         });
         var best = Object.keys(common).sort(function (a, b) { return common[b] - common[a]; })[0];
         if (best) out.push('  DWELL ALL ' + best + (dir ? ' ' + dir : ''));
+        mid.forEach(function (x) { if (String(x[1]) !== best) out.push('  DWELL ' + x[0] + ' ' + x[1] + (dir ? ' ' + dir : '')); });
       });
       if (S && S.turn != null && !isNaN(S.turn)) out.push('  TURN ' + mmss(S.turn) + '                 # .PFD: M ' + t.set + ' ' + S.lines.join('+') + ' ... ' + S.turn);
       if (S && S.offset != null && !isNaN(S.offset)) out.push('  OFFSET ' + mmss(S.offset));
@@ -173,7 +174,7 @@ FALKO.core.fpl = (function () {
     var seen = {}, cleaned = [];
     out.forEach(function (l) {
       if (/^TRIP /.test(l)) seen = {};
-      if (/^  DWELL (PTH|SVB|MAS) /.test(l)) { var key = l.split(' ')[3]; if (seen[key]) return; seen[key] = 1; }
+      if (/^  DWELL (PTH|SVB) \d+$/.test(l)) { var key = l.split(' ')[3]; if (seen[key]) return; seen[key] = 1; }
       cleaned.push(l);
     });
     return cleaned.join('\n') + '\n';

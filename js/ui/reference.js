@@ -23,6 +23,8 @@ FALKO.ui.reference = (function () {
       ['LINEDEF ชื่อ CITY|EXPRESS สถานี1 สถานี2 ... [COLOR #hex] [VIA node..] [VIAWB node..]', 'Line ที่ลากเองบนราง (Timetable > Insert Line) ใช้ใน TRIP ... LINE ชื่อ ; สถานีที่ไม่ได้ระบุในช่วงนั้น = วิ่งผ่าน ; VIA/VIAWB = จุดที่คลิกบนราง (ทิศ EB/WB) ให้วิ่งบนรางนั้นจริง แก้ได้ที่ ดับเบิลคลิกเส้นทาง > แก้เส้นทางบนราง', 'LINEDEF R1 CITY MAS RKH HUM'],
       ['TSR จาก ถึง km/h [EB|WB|BOTH] [NOTE ข้อความ]', 'Temporary Speed Restriction ตาม chainage (24+900 หรือ 24.9 กม.) มีผลกับเวลาวิ่งตาม Speed Profile และแสดงกรอบแดงบนราง (Simulation > Speed Restrictions)', 'TSR 24+900 25+500 60 EB NOTE Train swaying area'],
       ['PULLINOUT ALL|NONE', 'สร้างเที่ยว Pull-Out/Pull-In เข้าออก depot หรือไม่ (Settings > Construction)', 'PULLINOUT ALL'],
+      ['EDIT คำสั่ง EB@เวลา ...', 'แก้ไขเส้นรายเที่ยว (คลิกเส้นใน Time Distance Diagram จะเขียนให้เอง): SHIFT, SHIFTNEXT, ARR, DEP, PLATFORM, COPY, DELETE, CUT, FROMDEPOT, LINK, TODEPOT', 'EDIT SHIFT EB@07:00:00 -0:30'],
+      ['STRATEGY M ที่อยู่ เวลา', 'กลยุทธ์ M ของ FALKO (.par) ; เวลานับ ชม.:นาที:วินาที จากซ้าย "-30" = 30 ชั่วโมง ต้องเขียน -00:00:30', 'STRATEGY M ]11,6[ +00:01:00'],
       ['DELAY ทิศ เวลา สถานี t', 'จำลองเหตุขัดข้อง: ขบวนแรกที่ออกหลังเวลานั้นค้างที่สถานี', 'DELAY EB 07:30 RKH 4:00'],
       ['DELAY เลขขบวน สถานี t', 'จำลองเหตุขัดข้องกับขบวนที่ระบุ', 'DELAY 100104 RKH 2:00']
     ]],

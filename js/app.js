@@ -413,6 +413,8 @@
       mod.mount(D.$('view-' + id), api);
     });
     ['inputs', 'settings', 'lists', 'files', 'trainTypes', 'tsr'].forEach(function (k) { DL[k].init(api); });
+    // คลิกเส้นใน Time Distance Diagram -> เมนูแก้ไขเส้น (EDIT ...)
+    if (UI.lineEdit) UI.lineEdit.init(api, function () { if (!D.$('view-tdd').hidden) V.tdd.show(); });
     D.$('themeBtn').addEventListener('click', toggleTheme);
     D.$('freqLink').addEventListener('click', function () { FALKO.ui.store.setCode(UI.editor.getValue()); });
 

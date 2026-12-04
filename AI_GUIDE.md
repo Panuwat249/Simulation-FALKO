@@ -85,6 +85,12 @@ frequency.html : js/pages/frequency.js
   + ปลดรถส่วนเกินเข้า depot ที่ PTH เมื่อมีรถพร้อม >= 2 คันและปลดแล้วไม่ต้องเบิกรถเพิ่ม (Train 13 เข้า depot 20:34)
 - แผนจริงไม่มี conflict ใน FALKO เพราะ .par มีกลยุทธ์ M 146 ข้อ -> `STRATEGY` ใน preset weekday ; ตารางดิบ (ตัด STRATEGY) ชนที่ PTH 16 จุด
   นำเข้า: File > Open เลือก .FPL + .PFD (Set -> Line, TURN) + .par (STRATEGY) พร้อมกัน (`fpl.importFpl(text, name, {pfd, par})`)
+  import เก็บเวลาจอดรายสถานีรายทิศครบ (`DWELL LKB 240 EB`) ไม่งั้นเวลาวิ่งเพี้ยน (เคยทำให้ Mawin_Test เปิดแล้ว conflict 147 แทน 20)
+- `core/strategy.js` รองรับที่อยู่ FALKO ครบ (รถทั้งวัน, รายการรถ, ช่วงเที่ยว) ; เวลาอ่านจากซ้าย h:m:s: "-30" = 30 ชม. (FALKO จริงก็เป็น) -> คำเตือน `STRATEGY_HOURS`
+- แก้ไขเส้นรายเที่ยว: `core/edits.js` (คำสั่ง `EDIT`, อ้างเที่ยวด้วย `run.ref` = `EB@hh:mm:ss` ตั้งใน expand) ใช้ 3 จุด:
+  `pre` (DELETE/COPY ก่อนจัดรถ, เรียกใน pipeline), `chains` (CUT/FROMDEPOT/LINK/TODEPOT ใน scheduling ก่อนเติม depot),
+  `post` (SHIFT/SHIFTNEXT/ARR/DEP/PLATFORM หลัง STRATEGY) + `check` (conflict VEHICLE) ; `toFalko` แปลงเป็นกลยุทธ์ M ตอน Export
+  UI: `ui/lineEdit.js` เมนูเมื่อคลิกเส้นใน `views/tdd.js` (คลิกไม่ลาก / คลิกขวา) ; โหมดเชื่อมเส้น = คลิกเส้นปลายทาง, Esc ยกเลิก
 - `operational.turnarounds` (แทน terminalOccupancy): การกลับหัว/รอที่ปลายทางของรถแต่ละคัน + ชานชาลา -> `R.ops.turnarounds`
   ปลายทางมีชานชาลากลับหัวเดียวแบบแผนจริง (`TURN_PLATS`: PTH_EB, SVB_CITY_WB) และรถคันก่อนต้องออก `TURN_CLEAR` = 60 วินาที
   ก่อนคันถัดไปเข้า ไม่งั้น conflict PLATFORM ; calibrate กับแผน 3_CHW1510851215_130 (conflict ดิบตรงเที่ยวที่แผนจริงใช้กลยุทธ์ M เลื่อน)

@@ -254,6 +254,8 @@ FALKO.core.scheduling = (function () {
       else cur = { vehicles: cur.vehicles, next: assign(retire, { after: at }).next };
     }
     vehicles = assign(retire).vehicles;
+    // แก้ไขเส้นเอง: ตัด/เชื่อม/ส่งเข้า depot (EDIT CUT|FROMDEPOT|LINK|TODEPOT) ก่อนเติมเที่ยว depot
+    if (FALKO.core.edits) vehicles = FALKO.core.edits.chains(model, vehicles);
     vehicles.forEach(function (v) { v.runs.forEach(function (r) { r.vehicle = v.idx; }); delete v.retired; });
 
     var withDepot = model.pullInOut !== 'NONE';

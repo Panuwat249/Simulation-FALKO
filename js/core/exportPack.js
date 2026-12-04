@@ -204,7 +204,9 @@ FALKO.core.exportPack = (function () {
     // ใช้กับแผนอื่นไม่ได้ (FALKO: "Train '22' does not exist") -> เอาออก เหลือเฉพาะกลยุทธ์ของสถานี/depot (st, o, i, #)
     var strat = getKV('Betriebs-Parameter', 'strategien');
     // แล้วเขียนกลยุทธ์ของแผนนี้เอง (STRATEGY ในโค้ดแผน เช่นที่นำเข้าจาก .par จริง) กลับลงไป ช่องว่าง = \s แบบ FALKO
-    var own = (m.strategies || []).map(function (s) { return s.text.replace(/\s+/g, '\\s'); });
+    // + EDIT ที่เขียนเป็นกลยุทธ์ M ได้ (SHIFT / SHIFTNEXT / PLATFORM จากเมนูคลิกเส้น)
+    var ef = FALKO.core.edits ? FALKO.core.edits.toFalko(m, c.R.sched) : { strategies: [] };
+    var own = (m.strategies || []).map(function (s) { return s.text; }).concat(ef.strategies).map(function (s) { return s.replace(/\s+/g, '\\s'); });
     if (strat != null) setKV('Betriebs-Parameter', 'strategien', strat.split(' ').filter(function (x) { return x && !/^[MmcdC]\\s/.test(x) && !/^cr\\s/.test(x); }).concat(own).join(' '));
     // การแสดงผลที่อ้างเลขขบวน -> ใช้เลขรถของแผนนี้
     var vehNos = c.R.sched.vehicles.map(function (v) { return 10 + v.idx; });
@@ -382,6 +384,12 @@ FALKO.core.exportPack = (function () {
       '    (js/data/intervalleRef.js) ท่อนที่ไม่เคยใช้ในแผนจริงจะไม่มี resource ; FALKO คำนวณใหม่ได้เมื่อกด F5 / Simulation',
       '', 'หมายเหตุ: ไฟล์ .FPL/.exp_fpl/.hst/.vicos500_* ใช้รูปแบบเดียวกับไฟล์จริง แต่ค่าบางช่องที่ยังไม่ทราบความหมาย',
       'แน่ชัดเป็นค่าประมาณ ตรวจใน FALKO-OFFLINE ก่อนนำไปใช้กับ VICOS OC 501 (ดู docs/FALKO_FILE_FORMATS.md)');
+    var ef = FALKO.core.edits ? FALKO.core.edits.toFalko(c.m, c.R.sched) : { strategies: [], webOnly: [] };
+    if (ef.strategies.length) lines.push('', 'แก้ไขเส้นในเว็ป (EDIT) ที่เขียนลง .par เป็นกลยุทธ์ M ให้ FALKO แล้ว ' + ef.strategies.length + ' ข้อ:');
+    ef.strategies.forEach(function (x) { lines.push('    ' + x); });
+    if (ef.webOnly.length) lines.push('', 'แก้ไขเส้นในเว็ป (EDIT) ที่ยังใช้ได้เฉพาะในเว็ป ' + ef.webOnly.length + ' บรรทัด (ตัด/เชื่อม/คัดลอก/ลบ/แก้เวลาถึง-ออก)',
+      '    FALKO จริงจะจัดรถเองจาก .FPL -> ต้องแก้เส้นเหล่านี้ใน FALKO ด้วยมือ:');
+    ef.webOnly.forEach(function (x) { lines.push('    ' + x); });
     return lines.join('\r\n') + '\r\n';
   }
 

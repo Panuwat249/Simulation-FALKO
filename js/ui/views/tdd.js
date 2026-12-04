@@ -26,7 +26,7 @@ FALKO.ui.views.tdd = (function () {
     wrap = h('div', { style: 'position:relative' }, [canvas, tip]);
     legend = h('div', { class: 'fk-legend' });
     el.appendChild(bar); el.appendChild(wrap); el.appendChild(legend);
-    el.appendChild(h('div', { class: 'fk-hint', text: 'ล้อเมาส์ = ซูมแกนเวลา, ลาก = เลื่อนเวลา, Page Up/Down = เลื่อนทีละหน้า, View > สลับแกน / ตั้งค่าแกน' }));
+    el.appendChild(h('div', { class: 'fk-hint', text: 'คลิกที่เส้น = เมนูแก้ไขเส้น (เลื่อนเวลา, เวลาจอด, ตัด/เชื่อมรถ, เข้า/ออก depot, คัดลอก/เพิ่ม/ลบเส้น) ; ล้อเมาส์ = ซูมแกนเวลา, ลาก = เลื่อนเวลา, Page Up/Down = เลื่อนทีละหน้า' }));
     renderBar();
 
     canvas.addEventListener('wheel', function (ev) {
@@ -36,7 +36,18 @@ FALKO.ui.views.tdd = (function () {
       view.t0 = t - span * ratio; view.t1 = view.t0 + span; draw();
     }, { passive: false });
     var drag = null;
-    canvas.addEventListener('pointerdown', function (ev) { drag = { x: ev.clientX, y: ev.clientY, t0: view.t0, t1: view.t1 }; canvas.setPointerCapture(ev.pointerId); });
+    canvas.addEventListener('pointerdown', function (ev) { if (ev.button !== 0) return; drag = { x: ev.clientX, y: ev.clientY, t0: view.t0, t1: view.t1, moved: false }; canvas.setPointerCapture(ev.pointerId); });
+    // คลิก (ไม่ได้ลาก) ที่เส้น = เมนูแก้ไขเส้น ; คลิกขวาก็ได้
+    function pick(ev) {
+      var best = null, bd = 8;
+      segs.forEach(function (s) { if (!s.run) return; var d = distSeg(ev.offsetX, ev.offsetY, s); if (d < bd) { bd = d; best = s; } });
+      if (best && FALKO.ui.lineEdit) { tip.hidden = true; FALKO.ui.lineEdit.click(best.run, ev.clientX + 4, ev.clientY + 4); return true; }
+      return false;
+    }
+    canvas.addEventListener('pointerup', function (ev) {
+      if (drag && Math.abs(ev.clientX - drag.x) < 4 && Math.abs(ev.clientY - drag.y) < 4) { drag = null; pick(ev); }
+    });
+    canvas.addEventListener('contextmenu', function (ev) { if (pick(ev)) ev.preventDefault(); });
     canvas.addEventListener('pointermove', function (ev) {
       if (drag) {
         var px = view.orient === 'v' ? ev.clientY - drag.y : ev.clientX - drag.x;
@@ -161,6 +172,12 @@ FALKO.ui.views.tdd = (function () {
       var a = simOn ? R.sim.actual[run.trainId] : null, delayed = a && (a.delayEnd > 1 || a.delayStart > 1);
       var vs = D.runStyle(run, R.model);   // Line ที่กำหนดสี (LINEDEF COLOR) ใช้สีของ Line
       var pts = rawPoints(run.stops).map(function (p) { return pos(p[0], p[1]); });
+      var sel = run.ref && FALKO.ui.lineEdit && FALKO.ui.lineEdit.highlight() === run.ref;
+      if (sel) {   // เส้นที่เลือก/กำลังเชื่อม: ขอบหนาเน้น
+        var sp = rawPoints(run.stops).map(function (p) { return pos(p[0], p[1]); });
+        g.save(); g.strokeStyle = D.cssVar('--c-accent'); g.globalAlpha = .35; g.lineWidth = 9; g.setLineDash([]); g.lineCap = 'round';
+        g.beginPath(); sp.forEach(function (p, i) { if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }); g.stroke(); g.restore();
+      }
       g.lineWidth = depot ? 1 : delayed ? 1 : 1.8;
       g.strokeStyle = depot ? D.cssVar('--c-depot-run') : vs.color;
       g.globalAlpha = delayed ? .45 : 1; g.setLineDash(depot ? [4, 3] : vs.dash);
@@ -235,7 +252,10 @@ FALKO.ui.views.tdd = (function () {
     var type = { SERVICE: 'Regular Trip', PULL_OUT: 'Pull-Out Trip', PULL_IN: 'Pull-In Trip' }[r.type];
     tip.innerHTML = '<b class="mono">' + r.trainId + '</b> &nbsp;Train ' + (10 + r.vehicle) + '<br>' + type + ' · ' + D.esc(r.trip) + ' · ' + r.dir +
       '<br>' + r.origin + ' ' + T.fmt(r.dep) + ' &rarr; ' + r.dest + ' ' + T.fmt(r.arr) + platLine(r) +
-      (st && st.simulated && a && a.delayEnd > 1 ? '<br>Simulated: ล่าช้า ' + T.fmtDur(a.delayEnd) : '') + '<br>เวลาที่ชี้ ' + T.fmt(tAt(x, y));
+      (st && st.simulated && a && a.delayEnd > 1 ? '<br>Simulated: ล่าช้า ' + T.fmtDur(a.delayEnd) : '') +
+      (r.edits && r.edits.length ? '<br>แก้ไขแล้ว: <span class="mono">' + r.edits.map(D.esc).join(' ; ') + '</span>' : '') +
+      (r.strategy && r.strategy.length ? '<br>กลยุทธ์: <span class="mono">' + r.strategy.map(D.esc).join(' ; ') + '</span>' : '') +
+      '<br>เวลาที่ชี้ ' + T.fmt(tAt(x, y)) + (r.type === 'SERVICE' ? '<br><span class="muted">คลิกที่เส้น = เมนูแก้ไขเส้น</span>' : '');
     placeTip(x, y);
   }
   /* ชานชาลาต้น/ปลายทางของเที่ยว (Service ตาม Line รวม LINEDEF VIA ; ปลายทางใช้ชานชาลาที่จัดให้กลับหัว) */

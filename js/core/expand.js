@@ -178,6 +178,7 @@ FALKO.core.expand = (function () {
     });
     runs.sort(function (a, b) { return a.dep - b.dep; });
     runs.forEach(function (r, i) { r.key = 'R' + i; });
+    if (FALKO.core.edits) FALKO.core.edits.assignRefs(runs);   // ref = EB@hh:mm:ss ใช้อ้างเที่ยวในคำสั่ง EDIT
     return { runs: runs, errors: errors };
   }
 

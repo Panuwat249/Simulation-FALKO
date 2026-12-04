@@ -25,6 +25,7 @@
 <script src="../js/core/expand.js"></script>
 <script src="../js/core/scheduling.js"></script>
 <script src="../js/core/strategy.js"></script>
+<script src="../js/core/edits.js"></script>
 <script src="../js/core/operational.js"></script>
 <script src="../js/core/simulation.js"></script>
 <script src="../js/core/fpl.js"></script>
@@ -101,6 +102,45 @@
   var sh = vrun(RF, 11, function (r) { return r.type === 'SERVICE' && r.dir === 'WB' && Math.abs(r.dep - T.parseClock('05:45:12')) < 2; });
   check('STRATEGY M ]11,6[ +00:01:00 = เลื่อนเที่ยวที่ 6 (นับแบบ FALKO) ของรถ 11 ออก SVB 05:44:12 -> 05:45:12, +30 วิ BTC-HUM และ HUM-RKH', !!sh &&
     Math.abs(sh.arr - (T.parseClock('06:09:44') + 120)) < 3, sh && T.fmt(sh.arr));
+  // กลยุทธ์ FALKO: "M 15 -30" = ทั้งวันของรถ 15 เลื่อน -30 ชั่วโมง (FALKO จริงทำแบบนี้: .bup ของ Mawin_Test_1) + เตือน ; "-00:00:30" = 30 วินาที
+  var SP = FALKO.core.strategy;
+  check('strategy เวลาแบบ FALKO: "-30" = -30 ชม., "+00:02" = 2 นาที, "-0:0:10" = 10 วิ ; ที่อยู่ "11;13-14,5,8" = รถ 11,13,14 เที่ยว 5-8',
+    SP.secs('-30') === -108000 && SP.secs('+00:02') === 120 && SP.secs('-0:0:10') === -10 && SP.parseOne('M 11;13-14,5,8 +0:01').trains.join() === '11,13,14' && SP.parseOne('M 11;13-14,5,8 +0:01').k2 === 8);
+  var Rh = FALKO.core.pipeline.generate(weekday + '\nSTRATEGY M 15 -30\n'), Rs30 = FALKO.core.pipeline.generate(weekday + '\nSTRATEGY M 15 -00:00:30\n');
+  var v15a = Rh.sched.vehicles.find(function (w) { return w.idx === 5; }), v15b = Rs30.sched.vehicles.find(function (w) { return w.idx === 5; }), v15o = R.sched.vehicles.find(function (w) { return w.idx === 5; });
+  check('STRATEGY M 15 -30 ย้ายรถ 15 ไป -30 ชม. + คำเตือน ; M 15 -00:00:30 เลื่อน 30 วินาที', v15a.runs[0].dep - v15o.runs[0].dep === -108000 && Rh.warnings.some(function (w) { return w.kind === 'STRATEGY_HOURS'; }) &&
+    v15b.runs[3].dep - v15o.runs[3].dep === -30 && !Rs30.warnings.length, (v15a.runs[0].dep - v15o.runs[0].dep) + ' / ' + (v15b.runs[3].dep - v15o.runs[3].dep));
+  // นำเข้า .FPL: เวลาจอดรายสถานีไม่หาย (LKB 240 EB, RPR 240 WB)
+  var impD = FALKO.core.fpl.importFpl(['V 2', 'f A M0 0 -1 1 0 0 1 06:00 1 900 07:00 0.5',
+    'h L0 3 LKB_EB 240,235,240,360,0,0 PTH_EB 180,120,180,300,0,0 RPR_EB 30,25,30,45,0,0', 'h L1 3 PTH_EB 180,120,180,300,0,0 RPR_WB 240,235,240,360,0,0 LKB_WB 30,25,30,45,0,0'].join('\n'), 'D', { pfd: 'M M0 L0;L1 1 2022 1 0 2 L0 L1 0.7\n' });
+  var tD = FALKO.core.parser.parse(impD).trips[0];
+  check('นำเข้า .FPL: เวลาจอดรายสถานีครบ (LKB 240 EB, RPR 240 WB, OFFSET 33:42)', tD.dwell.EB.LKB === 240 && tD.dwell.WB.RPR === 240 && tD.dwell.EB.ALL === 30 && tD.offset === 2022, impD.split('\n').filter(function (l) { return /DWELL|OFFSET/.test(l); }).join(' / '));
+  // EDIT: แก้ไขเส้นรายเที่ยวจากเมนูคลิกเส้น
+  var e1 = R.runs.find(function (r) { return r.dir === 'EB' && r.dep === T.parseClock('06:00'); });
+  function vOf(Rx, ref) { var o = null; Rx.sched.vehicles.forEach(function (v) { v.runs.forEach(function (r, i) { if (r.ref === ref) o = { v: v, i: i, r: r }; }); }); return o; }
+  var x0 = vOf(R, e1.ref), nextRef = x0.v.runs.slice(x0.i + 1).find(function (r) { return r.type === 'SERVICE'; }).ref;
+  var REs = FALKO.core.pipeline.generate(weekday + '\nEDIT SHIFT ' + e1.ref + ' -0:30\nEDIT DEP ' + e1.ref + ' RKH 06:08:00\n');
+  var xs = vOf(REs, e1.ref);
+  check('EDIT SHIFT -0:30 + EDIT DEP RKH (จอดนานขึ้น สถานีหลังเลื่อนตาม)', xs && xs.r.dep === e1.dep - 30 && T.fmt(xs.r.stops.find(function (s) { return s.st === 'RKH'; }).dep) === '06:08:00' && xs.r.arr > e1.arr - 30 && !REs.warnings.length,
+    xs && T.fmt(xs.r.dep) + ' ' + T.fmt(xs.r.arr) + ' / ' + REs.warnings.map(function (w) { return w.msg; }).join());
+  var RCut = FALKO.core.pipeline.generate(weekday + '\nEDIT CUT ' + e1.ref + '\n'), xc = vOf(RCut, e1.ref), xn = vOf(RCut, nextRef);
+  check('EDIT CUT: หลังเส้นนี้รถเข้า depot, เส้นถัดไปเป็นรถอีกคันที่ออกจาก depot', xc && xn && xc.v !== xn.v && xc.v.runs[xc.i + 1].type === 'PULL_IN' && xn.v.runs[xn.i - 1].type === 'PULL_OUT',
+    xc && xn && (xc.v.name + ' / ' + xn.v.name));
+  var other = R.runs.find(function (r) { return r.dir === 'WB' && r.dep > e1.arr + 600 && vOf(R, r.ref).v !== x0.v; });
+  var RL = FALKO.core.pipeline.generate(weekday + '\nEDIT LINK ' + e1.ref + ' ' + other.ref + '\n'), xl1 = vOf(RL, e1.ref), xl2 = vOf(RL, other.ref);
+  check('EDIT LINK: หลังเส้นแรก รถคันเดียวกันวิ่งเส้นที่เลือก', xl1 && xl2 && xl1.v === xl2.v && xl1.v.runs[xl1.i + 1] === xl2.r, xl1 && xl2 && xl1.v.name + ' / ' + xl2.v.name);
+  var RDel = FALKO.core.pipeline.generate(weekday + '\nEDIT DELETE ' + e1.ref + '\nEDIT COPY ' + e1.ref + ' +5:00\n');
+  var RCp = FALKO.core.pipeline.generate(weekday + '\nEDIT COPY ' + e1.ref + ' @06:05:00\n');
+  check('EDIT DELETE / COPY: ลบเส้น, คัดลอกเส้นไป 06:05', !vOf(RDel, e1.ref) && RDel.runs.length === R.runs.length - 1 && RDel.warnings.length === 1 &&
+    RCp.runs.length === R.runs.length + 1 && RCp.runs.some(function (r) { return r.dir === 'EB' && r.dep === T.parseClock('06:05') && r.copyOf === e1.ref; }), RDel.warnings.map(function (w) { return w.msg; }).join());
+  var RTd = FALKO.core.pipeline.generate(weekday + '\nEDIT TODEPOT ' + nextRef + '\n'), xt = vOf(RTd, e1.ref);
+  check('EDIT TODEPOT: เส้นนี้ไม่วิ่งบริการ รถเข้า depot หลังเส้นก่อนหน้า', !vOf(RTd, nextRef) && xt && xt.v.runs[xt.i + 1].type === 'PULL_IN', xt && xt.v.runs[xt.i + 1].type);
+  var tf = FALKO.core.edits.toFalko(REs.model, REs.sched), RSt = FALKO.core.pipeline.generate(weekday + '\n' + tf.strategies.map(function (s) { return 'STRATEGY ' + s; }).join('\n') + '\n');
+  var xst = vOf(RSt, e1.ref);
+  check('Export EDIT SHIFT เป็นกลยุทธ์ M ของ FALKO แล้วอ่านกลับได้เวลาเดียวกัน (EDIT DEP = เฉพาะเว็ป)', tf.strategies.length === 1 && tf.webOnly.length === 1 && xst && xst.r.dep === e1.dep - 30,
+    tf.strategies.join() + ' / ' + tf.webOnly.join());
+  var RBad = FALKO.core.pipeline.generate(weekday + '\nEDIT SHIFTNEXT ' + nextRef + ' -20:00\n');
+  check('EDIT: เลื่อนจนรถออกก่อนถึง -> conflict VEHICLE', RBad.ops.conflicts.some(function (c) { return c.kind === 'VEHICLE'; }));
   FALKO.data.presets.forEach(function (p) {
     var Rp = FALKO.core.pipeline.generate(p.code), errs = Rp.errors.filter(function (e) { return !e.kind; });
     var bad = (Rp.ops ? Rp.ops.conflicts : []).filter(function (c) { return !/^(PLATFORM|ROUTE)$/.test(c.kind); });

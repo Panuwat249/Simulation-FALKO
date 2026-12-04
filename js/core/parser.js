@@ -35,6 +35,7 @@ FALKO.core.parser = (function () {
       tsrs: [],               // Temporary Speed Restriction [{from, to (m), speed km/h, dir, note}]
       trips: [],
       delays: [],
+      edits: [],              // แก้ไขเส้นรายเที่ยว (EDIT ...) จากเมนูคลิกเส้นใน Time Distance Diagram (core/edits.js)
       strategies: [],         // กลยุทธ์ FALKO ที่นักวางแผนใส่เอง (STRATEGY M ...) ใช้หลัง Vehicle Scheduling
       errors: [],
       warnings: []
@@ -172,6 +173,14 @@ FALKO.core.parser = (function () {
           // กลยุทธ์ FALKO (.par Betriebs-Parameter/strategien) เช่น STRATEGY M ]11,6[ +00:01:00 (ดู core/strategy.js)
           if (tk.length < 3) { err(n, 'STRATEGY ต้องมีรูปแบบ เช่น STRATEGY M ]11,6[ +00:01:00'); return; }
           M.strategies.push({ line: n, text: tk.slice(1).join(' ') }); return;
+        }
+        case 'EDIT': {
+          // EDIT <คำสั่ง> <EB@hh:mm:ss> ... แก้ไขเส้นรายเที่ยว (ดู core/edits.js)
+          var EOPS = ['SHIFT', 'SHIFTNEXT', 'ARR', 'DEP', 'PLATFORM', 'DELETE', 'COPY', 'CUT', 'FROMDEPOT', 'LINK', 'TODEPOT'];
+          var eop = String(tk[1] || '').toUpperCase();
+          if (EOPS.indexOf(eop) < 0 || !/^(EB|WB)@/.test(tk[2] || '')) { err(n, 'EDIT ต้องมีรูปแบบ EDIT <' + EOPS.join('|') + '> <EB@hh:mm:ss> ... เช่น EDIT SHIFT EB@05:14:12 -0:30'); return; }
+          if (eop === 'LINK' && !/^(EB|WB)@/.test(tk[3] || '')) { err(n, 'EDIT LINK ต้องระบุ 2 เที่ยว เช่น EDIT LINK EB@05:14:12 WB@05:44:12'); return; }
+          M.edits.push({ line: n, op: eop, args: tk.slice(2), text: [eop].concat(tk.slice(2)).join(' ') }); return;
         }
         case 'TRAINTYPE':
           // ตรวจตอนจบไฟล์ (เพราะ TRAINTYPEDEF อาจอยู่ทีหลัง)
