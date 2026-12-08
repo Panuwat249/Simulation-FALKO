@@ -40,6 +40,38 @@ FALKO.core.operational = (function () {
   }
 
   /*
+   * เที่ยวเข้า/ออก depot ต้องห่างจากขบวนบริการทิศเดียวกันไม่น้อยกว่า MINHEADWAY ที่สถานีที่วิ่งผ่านร่วมกัน (PTH/RPR/MAS)
+   * คาลิเบรตกับแผนจริง CHW1510851215: ไม่มี STRATEGY ]13,35[ = รถเข้า depot ตามหลัง EB ที่ MAS 92 วินาที -> FALKO ขึ้น conflict
+   * ส่วนที่ห่าง 122 วินาที (24:06 MAS) FALKO ผ่าน
+   */
+  function depotHeadwayCheck(model, runs, out) {
+    var lim = model.minHeadway || 120, seen = {};
+    var svc = {};
+    runs.forEach(function (r) {
+      if (r.type !== 'SERVICE') return;
+      r.stops.forEach(function (q) { var u = q.dep != null ? q.dep : q.arr; if (u != null) (svc[r.dir + '|' + q.st] = svc[r.dir + '|' + q.st] || []).push({ t: u, r: r }); });
+    });
+    runs.forEach(function (d) {
+      if (d.type === 'SERVICE' || d.positioning) return;
+      d.stops.forEach(function (s, i) {
+        if (s.depot || s.node != null) return;
+        // ปลายที่รถเริ่ม/จบเที่ยวต่อจากขบวนตัวเองที่ชานชาลาเดียวกัน (PTH) ไม่นับ: ตรวจเฉพาะสถานีที่วิ่งผ่าน
+        if ((d.type === 'PULL_IN' && i === 0) || (d.type === 'PULL_OUT' && i === d.stops.length - 1)) return;
+        var t = s.dep != null ? s.dep : s.arr; if (t == null) return;
+        (svc[d.dir + '|' + s.st] || []).forEach(function (x) {
+          if (x.r.vehicle === d.vehicle) return;
+          var g = Math.abs(t - x.t); if (g >= lim) return;
+          var key = d.trainId + '|' + x.r.trainId; if (seen[key]) return; seen[key] = 1;
+          var nm = d.trainId + (d.type === 'PULL_OUT' ? ' (ออก depot)' : ' (เข้า depot)');
+          out.conflicts.push({ severity: 'error', kind: 'ROUTE', depot: true, time: t, station: s.st, dir: d.dir, runs: [x.r.trainId, d.trainId],
+            msg: d.dir + ' ที่ ' + s.st + ' ' + T.fmt(t) + ': ' + nm + ' ห่างจากขบวน ' + x.r.trainId + ' (' + T.fmt(x.t) + ') แค่ ' + T.fmtDur(g) +
+                 ' (ต่ำกว่า MINHEADWAY ' + T.fmtDur(lim) + ') -> เลื่อนเที่ยว depot ด้วย STRATEGY M ]รถ,เที่ยว[ +เวลา' });
+        });
+      });
+    });
+  }
+
+  /*
    * ห้ามแซงกัน (ตามความเป็นจริง) : ทุกเที่ยวรวมเที่ยว depot / วิ่งเปล่า ทิศเดียวกัน
    *   1. ระหว่างสถานี X -> Y มีรางเดียว : ขบวนที่ออก X ก่อนต้องถึง Y ก่อน
    *   2. ในสถานีที่ไม่มีรางหลีก (นอกจาก MAS, HUM ที่มีราง express/ลูป city) : ขบวนที่เข้าก่อนต้องออกก่อน
@@ -248,6 +280,7 @@ FALKO.core.operational = (function () {
     var out = { conflicts: [] };
     headwayCheck(model, sched.allRuns, out);
     overtakeCheck(model, sched.allRuns, out);
+    depotHeadwayCheck(model, sched.allRuns, out);
     routeCheck(model, sched, out);
     turnarounds(model, sched.vehicles, out);   // แทน terminalOccupancy: ระบุชานชาลาที่ใช้กลับหัวด้วย
     depotOccupancy(model, sched.vehicles, out);

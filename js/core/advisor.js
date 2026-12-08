@@ -15,7 +15,8 @@ FALKO.core.advisor = (function () {
 
   function score(code) {
     var R = P.generate(code);
-    var conf = R.ops ? R.ops.conflicts.filter(function (c) { return c.severity === 'error'; }) : [];
+    // ไม่นับเที่ยว depot ชิดขบวนบริการ (c.depot): แก้ด้วย STRATEGY ไม่ใช่เวลาเริ่ม
+    var conf = R.ops ? R.ops.conflicts.filter(function (c) { return c.severity === 'error' && !c.depot; }) : [];
     var errs = (R.errors || []).length;
     return { R: R, errors: errs, conflicts: conf, n: errs * 1000 + conf.length, vehicles: R.sched ? R.sched.vehicles.length : null };
   }

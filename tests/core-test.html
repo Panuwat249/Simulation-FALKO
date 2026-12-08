@@ -84,13 +84,17 @@
     !!h14 && !!h13 && R.sched.vehicles.map(function (v) { return FR(v).length - 1; }).join('/') === '43/43/35/43/41/39',
     R.sched.vehicles.map(function (v) { return FR(v).length - 1; }).join('/') + ' 14@13:53 ' + !!h14 + ' 13 depot ' + !!h13);
   // ตารางดิบชนที่ชานชาลากลับหัว PTH_EB เฉพาะที่ PTH ; ใส่กลยุทธ์ M ของแผนจริงแล้ว = ไม่มี conflict เหมือนใน FALKO
-  var calib = R.ops.conflicts.filter(function (c) { return !(c.kind === 'PLATFORM' && c.station === 'PTH'); });
+  // + รถเข้า depot 13,35 ชิด EB ที่ MAS 20:38 (แผนจริงแก้ด้วย STRATEGY M ]13,35[ +00:01)
+  var calib = R.ops.conflicts.filter(function (c) { return !(c.kind === 'PLATFORM' && c.station === 'PTH') && !(c.depot && c.station === 'MAS' && Math.abs(c.time - T.parseClock('20:38')) < 120); });
   check('weekday ดิบ: conflict มีแค่ PLATFORM ที่ PTH (จุดที่แผนจริงใช้กลยุทธ์ M แก้)', R.ops.conflicts.length > 0 && calib.length === 0,
     R.ops.conflicts.length + ' : ' + R.ops.conflicts.map(function (c) { return c.kind + ' ' + c.station + ' ' + T.fmt(c.time, false); }).join(', '));
   var RF = FALKO.core.pipeline.generate(weekdayFull);
   check('weekday + กลยุทธ์ M 146 ข้อจาก .par: ใช้ได้ครบ, รถ 6 ขบวน, ไม่มี conflict/คำเตือน (เหมือน FALKO)',
     RF.strat.applied === 146 && RF.sched.vehicles.length === 6 && RF.ops.conflicts.length === 0 && RF.warnings.length === 0 && RF.errorCount === 0,
     'ใช้ ' + RF.strat.applied + ' รถ ' + RF.sched.vehicles.length + ' / ' + RF.ops.conflicts.concat(RF.warnings).map(function (c) { return c.msg; }).join(' / '));
+  var RF2 = FALKO.core.pipeline.generate(FALKO.data.presets[0].code.replace('STRATEGY M ]13,35[ +00:01', '')), dpC = RF2.ops.conflicts.filter(function (c) { return c.depot; });
+  check('ROUTE depot: ตัด STRATEGY ]13,35[ ออก -> รถเข้า depot ชิด EB ที่ MAS 20:38 (FALKO ขึ้น conflict จุดนี้)', dpC.length === 1 && dpC[0].station === 'MAS',
+    dpC.map(function (c) { return c.msg; }).join(' / '));
   // นำเข้า .FPL + .PFD + .par: Line ตาม Set, TURN จาก "M M0 L2+L3 1 0 1 30", กลยุทธ์ M จาก strategien
   var fplTxt = ['V 2', 'f A M1 0 -1 1 0 0 1 06:00 1 900 09:00 0.5', 'f B M0 0 -1 1 0 0 1 07:00 1 535 8:55:55 0.5',
     'h L0 2 PTH_EB 180,180,180,180,0,0 SVB_CITY_WB 180,180,180,180,0,0', 'h L1 2 PTH_EB 180,180,180,180,0,0 SVB_CITY_WB 180,180,180,180,0,0',
