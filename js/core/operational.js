@@ -172,7 +172,9 @@ FALKO.core.operational = (function () {
    * คาลิเบรต: แผนดิบ (ก่อนนักวางแผนใส่กลยุทธ์ M เลื่อนเวลา 139 รายการ) ติด conflict ที่ PTH 06:09, 06:24, 13:29, 13:39,
    * 15:23, 15:35, 23:38, 23:50 = ตรงกับเที่ยวที่นักวางแผนต้องเลื่อนในไฟล์จริงทุกจุด */
   var TURN_PLATS = { 'PTH|city': ['PTH_EB'], 'SVB|city': ['SVB_CITY_WB'], 'SVB|express': ['SVB_EXPRESS_EB'], 'MAS|express': ['MAS_EXPRESS_EB'] };
-  var TURN_CLEAR = 60;
+  /* TURN_CLEAR 60 -> 100 (2026-12-08): Mawin_Test_1 ใน FALKO จริงขึ้น conflict ที่ PTH_EB ทุกคู่ที่ห่าง 62-72 วิ
+   * ส่วนแผนจริง 3_CHW (FALKO 0 conflict) คู่ที่ชิดสุดห่าง 102 วิ -> เกณฑ์ของ FALKO อยู่ระหว่าง 73-102 ใช้ 100 */
+  var TURN_CLEAR = 100;
   function platsFor(model, code, run) {
     var nt = run && run.type === 'SERVICE' ? FALKO.core.expand.lineDef(run.line, model).nodeType : 'city';
     var key = code + '|' + (nt === 'express' ? 'express' : 'city');

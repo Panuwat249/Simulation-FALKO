@@ -92,7 +92,7 @@ frequency.html : js/pages/frequency.js
   `post` (SHIFT/SHIFTNEXT/ARR/DEP/PLATFORM หลัง STRATEGY) + `check` (conflict VEHICLE) ; `toFalko` แปลงเป็นกลยุทธ์ M ตอน Export
   UI: `ui/lineEdit.js` เมนูเมื่อคลิกเส้นใน `views/tdd.js` (คลิกไม่ลาก / คลิกขวา) ; โหมดเชื่อมเส้น = คลิกเส้นปลายทาง, Esc ยกเลิก
 - `operational.turnarounds` (แทน terminalOccupancy): การกลับหัว/รอที่ปลายทางของรถแต่ละคัน + ชานชาลา -> `R.ops.turnarounds`
-  ปลายทางมีชานชาลากลับหัวเดียวแบบแผนจริง (`TURN_PLATS`: PTH_EB, SVB_CITY_WB) และรถคันก่อนต้องออก `TURN_CLEAR` = 60 วินาที
+  ปลายทางมีชานชาลากลับหัวเดียวแบบแผนจริง (`TURN_PLATS`: PTH_EB, SVB_CITY_WB) และรถคันก่อนต้องออก `TURN_CLEAR` = 100 วินาที (เดิม 60 ; Mawin_Test_1 ห่าง 62-72 วิ FALKO ขึ้น conflict, แผนจริงชิดสุด 102 วิ)
   ก่อนคันถัดไปเข้า ไม่งั้น conflict PLATFORM ; calibrate กับแผน 3_CHW1510851215_130 (conflict ดิบตรงเที่ยวที่แผนจริงใช้กลยุทธ์ M เลื่อน)
   ช่วงเปลี่ยนความถี่มักชนกัน (รถกลับจากช่วงเดิม vs รถออก depot มารอ) -> ใช้ `advisor.suggestStart` ; Time Distance Diagram วาดเส้นต่อ
   ขาไป-ขากลับ (เส้นหนา) ชี้ดูชานชาลา ; หัวสถานีแสดงชานชาลาหลัก
