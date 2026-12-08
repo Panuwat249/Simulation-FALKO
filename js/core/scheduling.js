@@ -23,6 +23,7 @@ FALKO.core.scheduling = (function () {
 
   // ปลายทางที่ต่อกับ depot ตรง (เข้า depot ได้ทันทีหลังถึง) = ที่ FALKO ปลดรถส่วนเกินเข้า depot
   var DEPOT_SIDE = { PTH: true, MAS: true };
+  var SAFE = 5;   // วินาทีที่เผื่อตอนรถกลับหัวที่ปลายทางฝั่ง depot (ดูใน assign)
   function turnTime(model, run) {
     var tt = FALKO.core.expand.trainType(model);
     return Math.max(model.minTurn, tt.turnSec, run.termDwell || 0);
@@ -231,7 +232,10 @@ FALKO.core.scheduling = (function () {
     function assign(retire, probe) {
       var vs = [], points = [];
       runs.forEach(function (r, i) {
-        var ready = vs.filter(function (v) { return !v.retired && v.at === r.origin && v.readyAt <= r.dep + 1; })
+        // ปลายทางฝั่ง depot (PTH): เผื่อ SAFE วินาที เพราะเวลาวิ่งของ FALKO ช้ากว่าเว็ปได้ 0-5 วิ (WB 25:30 vs 25:32)
+        // Mawin_Test_1: รถถึง PTH 17:50:00 (เว็ป) / 17:50:02 (FALKO) + จอด 180 = พร้อม 17:53:02 ไม่ทันเที่ยว 17:53 -> FALKO ใช้รถคันที่ 7
+        var lim = DEPOT_SIDE[r.origin] ? r.dep - SAFE : r.dep + 1;
+        var ready = vs.filter(function (v) { return !v.retired && v.at === r.origin && v.readyAt <= lim; })
           .sort(function (a, b) { return a.readyAt - b.readyAt; });
         var best = ready[0];
         if (ready.length >= 2 && DEPOT_SIDE[r.origin]) {
